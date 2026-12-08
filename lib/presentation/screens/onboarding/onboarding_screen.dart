@@ -4,341 +4,159 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/board_categories.dart';
 import '../../../core/theme/typography.dart';
-import '../../../data/api/api_client.dart';
+import '../../../data/models/models.dart';
 import '../../../data/providers/boards_provider.dart';
-import '../../widgets/common/gradient_button.dart';
+import '../../../data/providers/onboarding_provider.dart';
+import '../../widgets/common/feedback.dart';
 import '../../widgets/common/gradient_mesh_background.dart';
+import 'pick_focus_step.dart';
+import 'pick_goals_step.dart';
 
-final onboardingCompletedProvider = FutureProvider<bool>((ref) async {
-  final storage = ref.watch(secureStorageProvider);
-  final value = await storage.read(key: 'onboarding_completed');
-  return value == 'true';
-});
-
+/// Two choices, and the user starts with a board of their own goals.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
+
+  static const gridSize = 3;
+  static const squares = gridSize * gridSize;
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final _pageController = PageController();
-  int _currentPage = 0;
-  String? _selectedCategory;
-  bool _isCreating = false;
+  BoardCategory? _focus;
+  List<String> _goals = const [];
+  bool _saving = false;
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
+  /// Kept so that trying again doesn't create a second board.
+  Board? _board;
 
-  Future<void> _completeOnboarding() async {
-    if (_isCreating) return;
-    setState(() => _isCreating = true);
-
-    try {
-      final category = _selectedCategory ?? 'habits';
-      final cat = BoardCategory.fromKey(category);
-      await ref.read(boardActionsProvider).createBoard(
-            '${cat?.label ?? 'My'} Goals',
-            category: category,
-          );
-
-      final storage = ref.read(secureStorageProvider);
-      await storage.write(key: 'onboarding_completed', value: 'true');
-
-      ref.invalidate(onboardingCompletedProvider);
-
-      if (mounted) {
-        context.go('/');
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isCreating = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Something went wrong. Try again.')),
-        );
-      }
+  void _toggleGoal(String goal) => setState(() {
+    if (_goals.contains(goal)) {
+      _goals = _goals.where((g) => g != goal).toList();
+    } else if (_goals.length < OnboardingScreen.squares) {
+      _goals = [..._goals, goal];
     }
+  });
+
+  Future<void> _create() async {
+    final focus = _focus;
+    if (focus == null || _saving) return;
+    setState(() => _saving = true);
+    final done = await tryAction(context, () => _saveBoard(focus));
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (done) context.go('/board/${_board!.id}');
   }
 
-  void _nextPage() {
-    if (_currentPage < 2) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+  Future<void> _saveBoard(BoardCategory focus) async {
+    final actions = ref.read(boardActionsProvider);
+    final board = _board ??= await actions.createBoard(
+      '${focus.label} ${DateTime.now().year}',
+      gridSize: OnboardingScreen.gridSize,
+      category: focus.key,
+    );
+    for (final (position, goal) in _goals.indexed) {
+      await actions.updateGoalTitle(board.id, position, goal);
     }
+    await completeOnboarding(ref);
   }
 
-  void _skip() async {
-    final storage = ref.read(secureStorageProvider);
-    await storage.write(key: 'onboarding_completed', value: 'true');
-    ref.invalidate(onboardingCompletedProvider);
+  Future<void> _skip() async {
+    await completeOnboarding(ref);
     if (mounted) context.go('/');
   }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GradientMeshScaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextButton(
-                  onPressed: _skip,
-                  child: Text(
-                    'Skip',
-                    style: AppTypography.labelMedium.copyWith(
-                      color: colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: (page) => setState(() => _currentPage = page),
-                children: [
-                  _buildWelcomePage(colorScheme),
-                  _buildHowItWorksPage(colorScheme),
-                  _buildPickCategoryPage(colorScheme),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+    final focus = _focus;
+    return PopScope(
+      canPop: focus == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_saving) setState(() => _focus = null);
+      },
+      child: GradientMeshScaffold(
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
               child: Column(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(3, (i) {
-                      return Container(
-                        width: _currentPage == i ? 24 : 8,
-                        height: 8,
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: _currentPage == i
-                              ? colorScheme.primary
-                              : colorScheme.onSurface.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      );
-                    }),
+                  _topBar(focus),
+                  Expanded(
+                    child: focus == null
+                        ? PickFocusStep(
+                            onPick: (category) => setState(() {
+                              if (category != _focus) _goals = const [];
+                              _focus = category;
+                            }),
+                          )
+                        : PickGoalsStep(
+                            focus: focus,
+                            goals: _goals,
+                            onToggle: _saving ? (_) {} : _toggleGoal,
+                          ),
                   ),
-                  const SizedBox(height: 24),
-                  GradientButton(
-                    label: _currentPage < 2 ? 'Next' : 'Get Started',
-                    isLoading: _isCreating,
-                    onPressed: _currentPage < 2
-                        ? _nextPage
-                        : (_isCreating ? null : _completeOnboarding),
-                  ),
+                  if (focus != null) _createButton(),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildWelcomePage(ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Icon(
-              Icons.grid_view_rounded,
-              size: 64,
-              color: colorScheme.primary,
-            ),
+  Widget _topBar(BoardCategory? focus) => Padding(
+    padding: const EdgeInsets.all(8),
+    child: Row(
+      children: [
+        if (focus != null)
+          IconButton(
+            onPressed: _saving || _board != null
+                ? null
+                : () => setState(() => _focus = null),
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Back',
           ),
-          const SizedBox(height: 32),
-          Text(
-            'Welcome to Bingoals',
-            style: AppTypography.displaySmall.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Your life goals — solo and with people who matter. Track progress, earn gems, and celebrate wins.',
-            style: AppTypography.bodyLarge.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
+        const Spacer(),
+        TextButton(
+          onPressed: _saving ? null : _skip,
+          child: const Text('Skip'),
+        ),
+      ],
+    ),
+  );
 
-  Widget _buildHowItWorksPage(ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 160,
-            height: 160,
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 20,
-                ),
-              ],
-            ),
-            child: GridView.count(
-              crossAxisCount: 3,
-              mainAxisSpacing: 4,
-              crossAxisSpacing: 4,
-              physics: const NeverScrollableScrollPhysics(),
-              children: List.generate(9, (i) {
-                final colors = [
-                  colorScheme.primary,
-                  colorScheme.tertiary,
-                  colorScheme.outline,
-                ];
-                return Container(
-                  decoration: BoxDecoration(
-                    color: colors[i % 3].withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: colors[i % 3].withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: i % 3 == 0
-                      ? Icon(Icons.check, size: 16, color: colors[0])
-                      : null,
-                );
-              }),
-            ),
+  Widget _createButton() => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+    child: Column(
+      spacing: 10,
+      children: [
+        Text(
+          _goals.length == OnboardingScreen.squares
+              ? 'Your board is full'
+              : '${_goals.length} of ${OnboardingScreen.squares} squares '
+                    'filled. You can add more later.',
+          style: AppTypography.bodyMedium.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 32),
-          Text(
-            'Goal Grids',
-            style: AppTypography.displaySmall.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-            textAlign: TextAlign.center,
+          textAlign: TextAlign.center,
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton(
+            onPressed: _goals.isEmpty || _saving ? null : _create,
+            child: _saving
+                ? const SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Create my board'),
           ),
-          const SizedBox(height: 12),
-          Text(
-            'Choose 3x3, 5x5, or 7x7 grids. Tap cells to add goals. Long-press to track progress through 3 stages: not started, in progress, and completed.',
-            style: AppTypography.bodyLarge.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPickCategoryPage(ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            'Pick Your Focus',
-            style: AppTypography.displaySmall.copyWith(
-              color: colorScheme.onSurface,
-              fontWeight: FontWeight.bold,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "We'll create your first board based on this category.",
-            style: AppTypography.bodyLarge.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 32),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            alignment: WrapAlignment.center,
-            children: BoardCategory.all
-                .where((c) => c.key != 'custom')
-                .map((cat) {
-              final isSelected = _selectedCategory == cat.key;
-              return GestureDetector(
-                onTap: () =>
-                    setState(() => _selectedCategory = cat.key),
-                child: Container(
-                  width: 100,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? cat.color.withValues(alpha: 0.15)
-                        : colorScheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? cat.color
-                          : colorScheme.onSurface.withValues(alpha: 0.1),
-                      width: isSelected ? 2 : 1,
-                    ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: cat.color.withValues(alpha: 0.2),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(cat.icon, color: cat.color, size: 28),
-                      const SizedBox(height: 6),
-                      Text(
-                        cat.label,
-                        style: AppTypography.labelSmall.copyWith(
-                          color: isSelected
-                              ? cat.color
-                              : colorScheme.onSurface,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }

@@ -1,4 +1,6 @@
 export 'goal.dart';
+export 'goal_changes.dart';
+export 'goal_memory.dart';
 export 'board.dart';
 export 'user.dart';
 export 'mini_goal.dart';

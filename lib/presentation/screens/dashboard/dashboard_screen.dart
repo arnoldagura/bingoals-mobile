@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/board_categories.dart';
 import '../../../core/theme/typography.dart';
-import '../../../data/providers/auth_provider.dart';
 import '../../../data/providers/boards_provider.dart';
 import '../../../data/providers/notifications_provider.dart';
 import '../../widgets/common/glass_card.dart';
@@ -12,7 +11,7 @@ import '../../widgets/common/gradient_button.dart';
 import '../../widgets/common/gradient_mesh_background.dart';
 import '../../widgets/common/styled_bottom_sheet.dart';
 import '../../widgets/common/styled_text_field.dart';
-import '../../widgets/common/user_avatar.dart';
+import '../../widgets/common/feedback.dart';
 import '../../widgets/dashboard/board_card.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -477,16 +476,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     if (title.isEmpty) return;
 
     Navigator.pop(context);
-    final board = await ref
-        .read(boardActionsProvider)
-        .createBoard(
-          title,
-          gridSize: _selectedGridSize,
-          category: _selectedCategory,
-          boardType: _boardType,
-          maxMembers: _boardType == 'shared' ? _maxMembers : 5,
-        );
-    if (mounted) context.go('/board/${board.id}');
+    await tryAction(context, () async {
+      final board = await ref
+          .read(boardActionsProvider)
+          .createBoard(
+            title,
+            gridSize: _selectedGridSize,
+            category: _selectedCategory,
+            boardType: _boardType,
+            maxMembers: _boardType == 'shared' ? _maxMembers : 5,
+          );
+      if (mounted) context.push('/board/${board.id}');
+    });
   }
 
   void _showJoinBoardDialog() {
@@ -543,14 +544,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     final boardId = await ref
                         .read(boardActionsProvider)
                         .joinBoard(code);
-                    if (context.mounted) {
-                      Navigator.pop(context);
-                      this.context.push('/board/$boardId');
-                    }
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    if (mounted) this.context.push('/board/$boardId');
                   } catch (e) {
-                    setDialogState(
-                      () => errorText = 'Invalid or expired invite code',
-                    );
+                    if (!context.mounted) return;
+                    setDialogState(() => errorText = errorMessage(e));
                   }
                 },
               ),
@@ -611,91 +610,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                     return;
                   }
                   Navigator.pop(context);
-                  await ref
-                      .read(boardActionsProvider)
-                      .renameBoard(boardId, newTitle);
+                  await tryAction(
+                    this.context,
+                    () => ref
+                        .read(boardActionsProvider)
+                        .renameBoard(boardId, newTitle),
+                  );
                 },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showBoardSettingsDialog(String boardId) {
-    // Read current board settings from cache (if loaded), default otherwise
-    final boardAsync = ref.read(boardDetailProvider(boardId));
-    final board = boardAsync.valueOrNull;
-
-    var requireVotes = board?.requireVotes ?? false;
-    var voteThreshold = board?.voteThreshold ?? 3;
-    final maxMembers = board?.maxMembers ?? 5;
-
-    showStyledBottomSheet(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => StyledBottomSheetContent(
-          title: 'Board Settings',
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwitchListTile(
-                title: const Text('Require votes to complete goals'),
-                subtitle: const Text(
-                  'Members must approve a goal before it can be stamped complete',
-                ),
-                value: requireVotes,
-                onChanged: (val) => setModalState(() => requireVotes = val),
-                contentPadding: EdgeInsets.zero,
-              ),
-              if (requireVotes) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    const Text('Approvals needed: '),
-                    Text(
-                      '$voteThreshold',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                Slider(
-                  value: voteThreshold.toDouble(),
-                  min: 1,
-                  max: maxMembers.toDouble().clamp(2, 10),
-                  divisions: (maxMembers.clamp(2, 10) - 1).toInt(),
-                  label: '$voteThreshold',
-                  onChanged: (val) =>
-                      setModalState(() => voteThreshold = val.round()),
-                ),
-              ],
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      await ref
-                          .read(boardActionsProvider)
-                          .updateBoardVoteSettings(
-                            boardId,
-                            requireVotes,
-                            voteThreshold,
-                          );
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Failed to update settings'),
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text('Save'),
-                ),
               ),
             ],
           ),
@@ -723,7 +644,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
             ),
             onPressed: () async {
               Navigator.pop(context);
-              await ref.read(boardActionsProvider).deleteBoard(boardId);
+              await tryAction(
+                this.context,
+                () => ref.read(boardActionsProvider).deleteBoard(boardId),
+              );
             },
             child: const Text('Delete'),
           ),
@@ -735,9 +659,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
   @override
   Widget build(BuildContext context) {
     final boardsAsync = ref.watch(boardSummariesProvider);
-    final authState = ref.watch(authProvider);
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final used = {
+      for (final b in boardsAsync.valueOrNull ?? const []) b.category,
+    };
+    final categories = BoardCategory.all.where((c) => used.contains(c.key));
 
     final now = DateTime.now();
     final dayNames = [
@@ -764,7 +690,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       'Dec',
     ];
     final dateLabel =
-        '${dayNames[now.weekday - 1].toUpperCase()}, ${monthNames[now.month - 1].toUpperCase()} ${now.day}';
+        '${dayNames[now.weekday - 1]}, ${now.day} ${monthNames[now.month - 1]}';
 
     return GradientMeshScaffold(
       floatingActionButton: FloatingActionButton(
@@ -776,212 +702,198 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
       ),
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            dateLabel,
-                            style: AppTypography.caption.copyWith(
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.45,
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              dateLabel,
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: colorScheme.onSurfaceVariant,
                               ),
-                              fontSize: 11,
-                              letterSpacing: 1.2,
-                              fontWeight: FontWeight.w600,
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'My Boards',
-                            style: AppTypography.displaySmall.copyWith(
-                              color: colorScheme.onSurface,
+                            const SizedBox(height: 4),
+                            Text(
+                              'My Boards',
+                              style: AppTypography.displaySmall.copyWith(
+                                color: colorScheme.onSurface,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _showJoinBoardDialog,
-                      icon: const Icon(Icons.group_add, size: 18),
-                      label: const Text('Join'),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      icon: Badge(
-                        isLabelVisible: ref.watch(unreadCountProvider) > 0,
-                        label: Text('${ref.watch(unreadCountProvider)}'),
-                        child: Icon(
-                          Icons.notifications_outlined,
-                          color: colorScheme.onSurface.withValues(alpha: 0.6),
+                          ],
                         ),
                       ),
-                      onPressed: () => context.push('/notifications'),
-                    ),
-                    // UserAvatar(
-                    //   imageUrl: authState.user?.avatarUrl,
-                    //   initials: authState.user?.initials ?? '?',
-                    //   radius: 20,
-                    //   onTap: () => context.go('/settings'),
-                    // ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 36,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: const Text('All'),
-                        selected: _filterCategory == null,
-                        onSelected: (_) =>
-                            setState(() => _filterCategory = null),
+                      OutlinedButton.icon(
+                        onPressed: _showJoinBoardDialog,
+                        icon: const Icon(Icons.group_add, size: 18),
+                        label: const Text('Join'),
                       ),
-                    ),
-                    ...BoardCategory.all.map(
-                      (cat) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          avatar: Icon(cat.icon, size: 16, color: cat.color),
-                          label: Text(cat.label),
-                          selected: _filterCategory == cat.key,
-                          onSelected: (_) => setState(
-                            () => _filterCategory = _filterCategory == cat.key
-                                ? null
-                                : cat.key,
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: Badge(
+                          isLabelVisible: ref.watch(unreadCountProvider) > 0,
+                          label: Text('${ref.watch(unreadCountProvider)}'),
+                          child: Icon(
+                            Icons.notifications_outlined,
+                            color: colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
+                        onPressed: () => context.push('/notifications'),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            const SliverToBoxAdapter(child: SizedBox(height: 14)),
-
-            boardsAsync.when(
-              loading: () => const SliverToBoxAdapter(
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(40),
-                    child: CircularProgressIndicator(),
+                    ],
                   ),
                 ),
               ),
-              error: (error, _) => SliverToBoxAdapter(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(40),
-                    child: Column(
+              if (categories.length > 1 || _filterCategory != null)
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: 48,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       children: [
-                        const Icon(Icons.error_outline, size: 48),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Failed to load boards',
-                          style: AppTypography.bodyMedium,
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            label: const Text('All'),
+                            selected: _filterCategory == null,
+                            onSelected: (_) =>
+                                setState(() => _filterCategory = null),
+                          ),
                         ),
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: () =>
-                              ref.invalidate(boardSummariesProvider),
-                          child: const Text('Retry'),
+                        ...categories.map(
+                          (cat) => Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: FilterChip(
+                              avatar: Icon(
+                                cat.icon,
+                                size: 16,
+                                color: cat.color,
+                              ),
+                              label: Text(cat.label),
+                              selected: _filterCategory == cat.key,
+                              onSelected: (_) => setState(
+                                () => _filterCategory =
+                                    _filterCategory == cat.key ? null : cat.key,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-              data: (boards) {
-                if (boards.isEmpty) {
-                  return SliverToBoxAdapter(
-                    child: _buildEmptyState(colorScheme),
-                  );
-                }
-                final filtered = _filterCategory == null
-                    ? boards
-                    : boards
-                          .where((b) => b.category == _filterCategory)
-                          .toList();
-                if (filtered.isEmpty) {
-                  return SliverToBoxAdapter(
+
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+
+              boardsAsync.when(
+                loading: () => const SliverToBoxAdapter(
+                  child: Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(40),
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                ),
+                error: (error, _) => SliverToBoxAdapter(
+                  child: Center(
                     child: Padding(
                       padding: const EdgeInsets.all(40),
-                      child: Center(
-                        child: Text(
-                          'No boards in this category',
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: colorScheme.onSurface.withValues(alpha: 0.5),
+                      child: Column(
+                        children: [
+                          const Icon(Icons.error_outline, size: 48),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Failed to load boards',
+                            style: AppTypography.bodyMedium,
+                          ),
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: () =>
+                                ref.invalidate(boardSummariesProvider),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                data: (boards) {
+                  if (boards.isEmpty) {
+                    return SliverToBoxAdapter(
+                      child: _buildEmptyState(colorScheme),
+                    );
+                  }
+                  final filtered = _filterCategory == null
+                      ? boards
+                      : boards
+                            .where((b) => b.category == _filterCategory)
+                            .toList();
+                  if (filtered.isEmpty) {
+                    return SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.all(40),
+                        child: Center(
+                          child: Text(
+                            'No boards in this category',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                    );
+                  }
+                  return SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final board = filtered[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 14),
+                          child: BoardCard(
+                            board: board,
+                            onTap: () => context.push('/board/${board.id}'),
+                            onRename: () =>
+                                _showRenameDialog(board.id, board.title),
+                            onDelete: () => _confirmDelete(board.id),
+                            onSetDefault: () => tryAction(
+                              context,
+                              () => ref
+                                  .read(boardActionsProvider)
+                                  .setDefaultBoard(board.id),
+                            ),
+                          ),
+                        );
+                      }, childCount: filtered.length),
                     ),
                   );
-                }
-                return SliverMainAxisGroup(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final board = filtered[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: BoardCard(
-                              board: board,
-                              onTap: () => context.push('/board/${board.id}'),
-                              onRename: () =>
-                                  _showRenameDialog(board.id, board.title),
-                              onDelete: () => _confirmDelete(board.id),
-                              onSetDefault: () {
-                                ref
-                                    .read(boardActionsProvider)
-                                    .setDefaultBoard(board.id);
-                              },
-                              onBoardSettings: board.isShared
-                                  ? () => _showBoardSettingsDialog(board.id)
-                                  : null,
-                            ),
-                          );
-                        }, childCount: filtered.length),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-                        child: Text(
-                          'Start your next chapter...',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontStyle: FontStyle.italic,
-                            color: colorScheme.onSurface.withValues(alpha: 0.3),
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ],
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _refresh() async {
+    final ok = await ref.read(boardSummariesProvider.notifier).refresh();
+    if (!ok && mounted) {
+      showMessage(context, "Couldn't refresh. Showing your saved boards.");
+    }
   }
 
   static Widget _sectionLabel(ColorScheme cs, String label) {

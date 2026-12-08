@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../app.dart';
-import '../../../core/theme/theme_presets.dart';
 import '../../../core/theme/typography.dart';
 import '../../../data/providers/auth_provider.dart';
 import '../../../router/app_router.dart';
 import '../../widgets/common/gradient_mesh_background.dart';
+import 'theme_picker.dart';
 import '../../widgets/common/styled_bottom_sheet.dart';
 import '../../widgets/common/styled_text_field.dart';
 import '../../widgets/common/user_avatar.dart';
@@ -100,7 +99,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final currentPreset = ref.watch(themePresetProvider);
     final user = ref.watch(authProvider).user;
 
     return GradientMeshScaffold(
@@ -109,14 +107,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+              padding: const EdgeInsets.fromLTRB(20, 20, 16, 0),
               child: Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => context.pop(),
-                  ),
-                  const SizedBox(width: 4),
                   Text('Settings',
                       style: AppTypography.headlineMedium.copyWith(
                         color: colorScheme.onSurface,
@@ -193,64 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsSection(
                     title: 'Theme',
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: ThemePreset.values.map((preset) {
-                            final colors =
-                                ThemePresetColors.forPreset(preset);
-                            final isSelected = preset == currentPreset;
-                            return GestureDetector(
-                              onTap: () => ref
-                                  .read(themePresetProvider.notifier)
-                                  .state = preset,
-                              child: Column(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color: colors.background,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isSelected
-                                            ? colorScheme.primary
-                                            : colorScheme.outline
-                                                .withValues(alpha: 0.3),
-                                        width: isSelected ? 3 : 1.5,
-                                      ),
-                                    ),
-                                    child: Center(
-                                      child: Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          color: colors.primary,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    preset.displayName,
-                                    style: AppTypography.caption.copyWith(
-                                      color: isSelected
-                                          ? colorScheme.primary
-                                          : colorScheme.onSurface
-                                              .withValues(alpha: 0.6),
-                                      fontWeight: isSelected
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
+                      const ThemePicker(),
                     ],
                   ),
                   const SizedBox(height: 24),

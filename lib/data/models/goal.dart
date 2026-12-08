@@ -85,7 +85,7 @@ class Goal {
     bool? isCompleted,
     bool? isGraceSquare,
     int? progress,
-    DateTime? completedAt,
+    DateTime? Function()? completedAt, // a function so it can be set to null
     String? icon,
     String? imageUrl,
     String? mood,
@@ -108,7 +108,7 @@ class Goal {
       isCompleted: isCompleted ?? this.isCompleted,
       isGraceSquare: isGraceSquare ?? this.isGraceSquare,
       progress: progress ?? this.progress,
-      completedAt: completedAt ?? this.completedAt,
+      completedAt: completedAt != null ? completedAt() : this.completedAt,
       icon: icon ?? this.icon,
       imageUrl: imageUrl ?? this.imageUrl,
       mood: mood ?? this.mood,
@@ -151,6 +151,10 @@ class Goal {
       'miniGoals': miniGoals.map((mg) => mg.toJson()).toList(),
       'memories': memories.map((m) => m.toJson()).toList(),
       'reflection': reflection?.toJson(),
+      'completedByCount': completedByCount,
+      'commentCount': commentCount,
+      'voteCount': voteCount,
+      'userVoted': userVoted,
     };
   }
 

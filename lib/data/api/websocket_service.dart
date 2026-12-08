@@ -43,6 +43,7 @@ class BoardWebSocket {
   WebSocketChannel? _channel;
   Timer? _reconnectTimer;
   bool _disposed = false;
+  bool _wasConnected = false;
 
   final _eventController = StreamController<BoardEvent>.broadcast();
   Stream<BoardEvent> get events => _eventController.stream;
@@ -63,7 +64,18 @@ class BoardWebSocket {
     try {
       _channel = WebSocketChannel.connect(url);
       await _channel!.ready;
+      if (_disposed) {
+        _channel!.sink.close();
+        return;
+      }
       _log.i('WS connected to board $boardId');
+      if (_wasConnected) {
+        // Catch up on anything missed while disconnected.
+        _eventController.add(
+          BoardEvent(type: 'board_updated', boardId: boardId, userId: ''),
+        );
+      }
+      _wasConnected = true;
 
       _channel!.stream.listen(
         (message) {

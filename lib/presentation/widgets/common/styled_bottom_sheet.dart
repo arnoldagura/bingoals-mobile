@@ -12,6 +12,8 @@ Future<T?> showStyledBottomSheet<T>({
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    // Above the tab bar, not inside the tab.
+    useRootNavigator: true,
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
@@ -96,9 +98,9 @@ class StyledBottomSheetContent extends StatelessWidget {
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(
                       Icons.close_rounded,
-                      color: colorScheme.onSurface.withValues(alpha: 0.5),
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Close',
                   ),
               ],
             ),

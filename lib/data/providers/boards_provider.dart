@@ -1,28 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../api/boards_api.dart';
+import '../cache/local_cache.dart';
 import '../models/models.dart';
 import 'auth_provider.dart';
+import 'board_notifier.dart';
 import 'shared_board_providers.dart';
 
-final boardSummariesProvider = FutureProvider<List<BoardSummary>>((ref) async {
-  final authState = ref.watch(authProvider);
-  if (!authState.isLoggedIn) return [];
-
-  final api = ref.watch(boardsApiProvider);
-  return api.getBoards();
-});
-
-final boardDetailProvider = FutureProvider.family<Board, String>((
-  ref,
-  boardId,
-) async {
-  final api = ref.watch(boardsApiProvider);
-  return api.getBoard(boardId);
-});
+export 'board_notifier.dart';
 
 final galleryProvider = FutureProvider<List<GalleryItem>>((ref) async {
-  final authState = ref.watch(authProvider);
-  if (!authState.isLoggedIn) return [];
+  final userId = ref.watch(authProvider.select((auth) => auth.user?.id));
+  if (userId == null) return [];
   final api = ref.watch(boardsApiProvider);
   final raw = await api.getGallery();
   return raw.map(GalleryItem.fromJson).toList();
@@ -67,6 +58,40 @@ class BoardActions {
 
   BoardsApi get _api => _ref.read(boardsApiProvider);
 
+  BoardNotifier _board(String id) =>
+      _ref.read(boardDetailProvider(id).notifier);
+
+  void _refreshList() =>
+      unawaited(_ref.read(boardSummariesProvider.notifier).refresh());
+
+  /// Shows a change to one goal at once, then sends it.
+  Future<T> _changeGoal<T>(
+    String boardId,
+    int position,
+    Goal Function(Goal goal, Board board) apply,
+    Future<T> Function() send,
+  ) => _board(boardId).change(
+    (board) => board.updateGoal(position, apply(board.goals[position], board)),
+    send,
+  );
+
+  Future<T> _changeMilestones<T>(
+    String boardId,
+    int position,
+    List<MiniGoal> Function(List<MiniGoal>) apply,
+    Future<T> Function() send,
+  ) => _changeGoal(
+    boardId,
+    position,
+    (goal, board) => goal.withMilestones(
+      apply(goal.miniGoals),
+      canComplete: board.approvalsNeeded(goal) == 0,
+    ),
+    send,
+  );
+
+  // --- Boards ---
+
   Future<Board> createBoard(
     String title, {
     int gridSize = 5,
@@ -81,107 +106,82 @@ class BoardActions {
       boardType: boardType,
       maxMembers: maxMembers,
     );
-    _ref.invalidate(boardSummariesProvider);
+    _refreshList();
     return board;
   }
 
   Future<void> deleteBoard(String boardId) async {
     await _api.deleteBoard(boardId);
-    _ref.invalidate(boardSummariesProvider);
-    _ref.invalidate(boardDetailProvider(boardId));
+    await _forget(boardId);
   }
 
-  Future<void> renameBoard(String boardId, String newTitle) async {
-    await _api.updateBoard(boardId, title: newTitle);
-    _ref.invalidate(boardSummariesProvider);
-    _ref.invalidate(boardDetailProvider(boardId));
+  Future<void> _forget(String boardId) async {
+    await _ref.read(localCacheProvider).removeBoard(boardId);
+    _refreshList();
   }
+
+  Future<void> renameBoard(String boardId, String newTitle) =>
+      _board(boardId).change(
+        (board) => board.copyWith(title: newTitle),
+        () => _api.updateBoard(boardId, title: newTitle),
+      );
 
   Future<void> setDefaultBoard(String boardId) async {
-    await _api.updateBoard(boardId, isDefault: true);
-    _ref.invalidate(boardSummariesProvider);
-    _ref.invalidate(boardDetailProvider(boardId));
+    await _board(boardId).change(
+      (board) => board.copyWith(isDefault: true),
+      () => _api.updateBoard(boardId, isDefault: true),
+    );
+    _refreshList(); // the previous default changes too
   }
 
-  Future<void> updateGoalTitle(
+  /// Update vote settings for a board (owner only).
+  Future<void> updateBoardVoteSettings(
+    String boardId,
+    bool requireVotes,
+    int voteThreshold,
+  ) => _board(boardId).change(
+    (board) => board.copyWith(
+      requireVotes: requireVotes,
+      voteThreshold: voteThreshold,
+    ),
+    () => _api.updateBoard(
+      boardId,
+      requireVotes: requireVotes,
+      voteThreshold: voteThreshold,
+    ),
+  );
+
+  // --- Goals ---
+
+  Future<void> updateGoalTitle(String boardId, int position, String title) =>
+      _changeGoal(
+        boardId,
+        position,
+        (goal, _) => goal.copyWith(title: title),
+        () => _api.updateGoal(boardId, position, title: title),
+      );
+
+  Future<void> clearGoal(String boardId, int position) => _changeGoal(
+    boardId,
+    position,
+    (_, _) => Goal.empty(position),
+    () => _api.clearGoal(boardId, position),
+  );
+
+  /// Returns the server's answer, with any gems and completed lines.
+  Future<Map<String, dynamic>> setGoalCompleted(
     String boardId,
     int position,
-    String title,
+    bool completed,
   ) async {
-    await _api.updateGoal(boardId, position, title: title);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-  }
-
-  Future<void> clearGoal(String boardId, int position) async {
-    await _api.clearGoal(boardId, position);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-  }
-
-  Future<Map<String, dynamic>> toggleGoalCompletion(
-    String boardId,
-    int position,
-  ) async {
-    final result = await _api.toggleGoal(boardId, position);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-    _ref.read(authProvider.notifier).refreshUser();
+    final result = await _changeGoal(
+      boardId,
+      position,
+      (goal, _) => goal.withCompletion(completed),
+      () => _api.setGoalCompleted(boardId, position, completed),
+    );
+    unawaited(_ref.read(authProvider.notifier).refreshUser());
     return result;
-  }
-
-  Future<void> createMiniGoal(
-    String boardId,
-    int position, {
-    required String title,
-    int? percentage,
-  }) async {
-    await _api.createMiniGoal(
-      boardId,
-      position,
-      title: title,
-      percentage: percentage,
-    );
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-  }
-
-  Future<void> toggleMiniGoal(
-    String boardId,
-    int position,
-    String miniGoalId,
-  ) async {
-    await _api.toggleMiniGoal(boardId, position, miniGoalId);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-  }
-
-  Future<void> updateMiniGoal(
-    String boardId,
-    int position,
-    String miniGoalId, {
-    String? title,
-    int? percentage,
-  }) async {
-    await _api.updateMiniGoal(
-      boardId,
-      position,
-      miniGoalId,
-      title: title,
-      percentage: percentage,
-    );
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
-  }
-
-  Future<void> deleteMiniGoal(
-    String boardId,
-    int position,
-    String miniGoalId,
-  ) async {
-    await _api.deleteMiniGoal(boardId, position, miniGoalId);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
   }
 
   Future<void> updateGoalIcon(
@@ -189,27 +189,123 @@ class BoardActions {
     int position, {
     String? icon,
     String? imageUrl,
-  }) async {
-    await _api.updateGoalIcon(
+  }) => _changeGoal(
+    boardId,
+    position,
+    (goal, _) => goal.copyWith(icon: icon, imageUrl: imageUrl),
+    () => _api.updateGoalIcon(
       boardId,
       position,
       icon: icon,
       imageUrl: imageUrl,
+    ),
+  );
+
+  /// An empty [mood] clears it.
+  Future<void> updateGoalMood(String boardId, int position, String mood) =>
+      _changeGoal(
+        boardId,
+        position,
+        (goal, _) => goal.copyWith(mood: mood),
+        () => _api.updateGoalMood(boardId, position, mood),
+      );
+
+  // --- Milestones ---
+
+  Future<void> createMiniGoal(
+    String boardId,
+    int position, {
+    required String title,
+    int? percentage,
+  }) {
+    final draft = MiniGoal.draft(title: title, percentage: percentage);
+    return _changeMilestones(
+      boardId,
+      position,
+      (all) => [...all, draft],
+      () => _api.createMiniGoal(
+        boardId,
+        position,
+        title: title,
+        percentage: percentage,
+      ),
     );
-    _ref.invalidate(boardDetailProvider(boardId));
   }
 
-  Future<String> uploadGoalImage(
+  Future<void> toggleMiniGoal(String boardId, int position, MiniGoal milestone) =>
+      _changeMilestones(
+        boardId,
+        position,
+        (all) => _replace(
+          all,
+          milestone.id,
+          (m) => m.copyWith(isComplete: !milestone.isComplete),
+        ),
+        () => _api.toggleMiniGoal(boardId, position, milestone.id),
+      );
+
+  Future<void> updateMiniGoal(
     String boardId,
     int position,
-    String filePath,
+    String miniGoalId, {
+    String? title,
+    int? percentage,
+  }) => _changeMilestones(
+    boardId,
+    position,
+    (all) => _replace(
+      all,
+      miniGoalId,
+      (m) => m.copyWith(title: title, percentage: percentage),
+    ),
+    () => _api.updateMiniGoal(
+      boardId,
+      position,
+      miniGoalId,
+      title: title,
+      percentage: percentage,
+    ),
+  );
+
+  Future<void> deleteMiniGoal(
+    String boardId,
+    int position,
+    String miniGoalId,
+  ) => _changeMilestones(
+    boardId,
+    position,
+    (all) => all.where((m) => m.id != miniGoalId).toList(),
+    () => _api.deleteMiniGoal(boardId, position, miniGoalId),
+  );
+
+  Future<void> updateMilestoneImage(
+    String boardId,
+    int position,
+    String miniGoalId,
+    String imageUrl,
   ) async {
-    final url = await _api.uploadImage(filePath);
-    await _api.updateGoalIcon(boardId, position, imageUrl: url);
-    _ref.invalidate(boardDetailProvider(boardId));
+    await _changeGoal(
+      boardId,
+      position,
+      (goal, _) => goal.copyWith(
+        miniGoals: _replace(
+          goal.miniGoals,
+          miniGoalId,
+          (m) => m.copyWith(imageUrl: imageUrl),
+        ),
+      ),
+      () => _api.updateMilestoneImage(boardId, position, miniGoalId, imageUrl),
+    );
     _ref.invalidate(galleryProvider);
-    return url;
   }
+
+  List<MiniGoal> _replace(
+    List<MiniGoal> all,
+    String id,
+    MiniGoal Function(MiniGoal) change,
+  ) => [for (final m in all) m.id == id ? change(m) : m];
+
+  // --- Journal and photos ---
 
   Future<void> upsertReflection(
     String boardId,
@@ -218,21 +314,40 @@ class BoardActions {
     String? victories,
     String? notes,
     String? reflectionAnswer,
-  }) async {
-    await _api.upsertReflection(
+  }) => _changeGoal(
+    boardId,
+    position,
+    (goal, _) => goal.copyWith(
+      reflection: (goal.reflection ?? Reflection(id: '', goalId: goal.id))
+          .copyWith(
+            obstacles: obstacles,
+            victories: victories,
+            notes: notes,
+            reflectionAnswer: reflectionAnswer,
+          ),
+    ),
+    () => _api.upsertReflection(
       boardId,
       position,
       obstacles: obstacles,
       victories: victories,
       notes: notes,
       reflectionAnswer: reflectionAnswer,
-    );
-    _ref.invalidate(boardDetailProvider(boardId));
-  }
+    ),
+  );
 
   Future<String> uploadImage(String filePath) => _api.uploadImage(filePath);
 
-  // --- Goal memories ---
+  Future<String> uploadGoalImage(
+    String boardId,
+    int position,
+    String filePath,
+  ) async {
+    final url = await _api.uploadImage(filePath);
+    await updateGoalIcon(boardId, position, imageUrl: url);
+    _ref.invalidate(galleryProvider);
+    return url;
+  }
 
   Future<void> addGoalMemory(
     String boardId,
@@ -242,7 +357,22 @@ class BoardActions {
   }) async {
     final url = await _api.uploadImage(filePath);
     await _api.createGoalMemory(boardId, position, url, label: label);
-    _ref.invalidate(boardDetailProvider(boardId));
+    await _board(boardId).refresh();
+    _ref.invalidate(galleryProvider);
+  }
+
+  Future<void> _changeMemories(
+    String boardId,
+    int position,
+    List<GoalMemory> Function(List<GoalMemory>) apply,
+    Future<void> Function() send,
+  ) async {
+    await _changeGoal(
+      boardId,
+      position,
+      (goal, _) => goal.copyWith(memories: apply(goal.memories)),
+      send,
+    );
     _ref.invalidate(galleryProvider);
   }
 
@@ -250,56 +380,44 @@ class BoardActions {
     String boardId,
     int position,
     String memoryId,
-  ) async {
-    await _api.deleteGoalMemory(boardId, position, memoryId);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(galleryProvider);
-  }
+  ) => _changeMemories(
+    boardId,
+    position,
+    (all) => all.where((m) => m.id != memoryId).toList(),
+    () => _api.deleteGoalMemory(boardId, position, memoryId),
+  );
 
   Future<void> setGoalBoardImage(
     String boardId,
     int position,
     String memoryId,
-  ) async {
-    await _api.updateGoalMemory(
+  ) => _changeMemories(
+    boardId,
+    position,
+    (all) => [
+      for (final m in all) m.copyWith(isBoardImage: m.id == memoryId),
+    ],
+    () => _api.updateGoalMemory(
       boardId,
       position,
       memoryId,
       isBoardImage: true,
-    );
-    _ref.invalidate(boardDetailProvider(boardId));
-  }
+    ),
+  );
 
   Future<void> updateGoalMemoryLabel(
     String boardId,
     int position,
     String memoryId,
     String label,
-  ) async {
-    await _api.updateGoalMemory(boardId, position, memoryId, label: label);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(galleryProvider);
-  }
-
-  Future<void> updateGoalMood(
-    String boardId,
-    int position,
-    String? mood,
-  ) async {
-    await _api.updateGoalMood(boardId, position, mood);
-    _ref.invalidate(boardDetailProvider(boardId));
-  }
-
-  Future<void> updateMilestoneImage(
-    String boardId,
-    int position,
-    String miniGoalId,
-    String imageUrl,
-  ) async {
-    await _api.updateMilestoneImage(boardId, position, miniGoalId, imageUrl);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(galleryProvider);
-  }
+  ) => _changeMemories(
+    boardId,
+    position,
+    (all) => [
+      for (final m in all) m.id == memoryId ? m.copyWith(label: label) : m,
+    ],
+    () => _api.updateGoalMemory(boardId, position, memoryId, label: label),
+  );
 
   // --- Shared board actions ---
 
@@ -310,19 +428,22 @@ class BoardActions {
 
   Future<String> joinBoard(String inviteCode) async {
     final boardId = await _api.joinBoard(inviteCode);
-    _ref.invalidate(boardSummariesProvider);
+    _refreshList();
     return boardId;
   }
 
   Future<void> leaveBoard(String boardId) async {
     await _api.leaveBoard(boardId);
-    _ref.invalidate(boardSummariesProvider);
+    await _forget(boardId);
   }
 
-  Future<void> removeMember(String boardId, String userId) async {
-    await _api.removeMember(boardId, userId);
-    _ref.invalidate(boardDetailProvider(boardId));
-  }
+  Future<void> removeMember(String boardId, String userId) =>
+      _board(boardId).change(
+        (board) => board.copyWith(
+          members: board.members.where((m) => m.id != userId).toList(),
+        ),
+        () => _api.removeMember(boardId, userId),
+      );
 
   Future<Map<String, dynamic>> addReaction(String goalId, String type) async {
     final result = await _api.addReaction(goalId, type);
@@ -340,25 +461,21 @@ class BoardActions {
     _ref.invalidate(goalCommentsProvider(goalId));
   }
 
-  /// Toggle an approval vote on a goal. Invalidates board detail to refresh vote counts.
-  Future<Map<String, dynamic>> toggleVote(
-      String goalId, String boardId) async {
-    final result = await _api.toggleVote(goalId);
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(goalVotesProvider(goalId));
-    return result;
-  }
-
-  /// Update vote settings for a board (owner only).
-  Future<void> updateBoardVoteSettings(
-      String boardId, bool requireVotes, int voteThreshold) async {
-    await _api.updateBoard(
+  /// Adds or withdraws the user's approval of a goal.
+  Future<void> toggleVote(String boardId, Goal goal) async {
+    final voted = !goal.userVoted;
+    await _changeGoal(
       boardId,
-      requireVotes: requireVotes,
-      voteThreshold: voteThreshold,
+      goal.position,
+      (g, _) => g.userVoted == voted
+          ? g
+          : g.copyWith(
+              userVoted: voted,
+              voteCount: g.voteCount + (voted ? 1 : -1),
+            ),
+      () => _api.toggleVote(goal.id),
     );
-    _ref.invalidate(boardDetailProvider(boardId));
-    _ref.invalidate(boardSummariesProvider);
+    _ref.invalidate(goalVotesProvider(goal.id));
   }
 }
 

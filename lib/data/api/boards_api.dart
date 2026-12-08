@@ -103,10 +103,16 @@ class BoardsApi {
     );
   }
 
-  Future<Map<String, dynamic>> toggleGoal(
-      String boardId, int position) async {
-    final response =
-        await _dio.post(ApiConstants.toggleGoal(boardId, position));
+  /// Safe to repeat: sends the wanted state, not a flip.
+  Future<Map<String, dynamic>> setGoalCompleted(
+    String boardId,
+    int position,
+    bool completed,
+  ) async {
+    final response = await _dio.post(
+      ApiConstants.toggleGoal(boardId, position),
+      data: {'completed': completed},
+    );
     return response.data as Map<String, dynamic>;
   }
 
@@ -217,11 +223,11 @@ class BoardsApi {
     );
   }
 
-  /// Update a goal's mood color
+  /// Update a goal's mood color. An empty string clears it.
   Future<void> updateGoalMood(
     String boardId,
     int position,
-    String? mood,
+    String mood,
   ) async {
     await _dio.put(
       ApiConstants.updateGoal(boardId, position),

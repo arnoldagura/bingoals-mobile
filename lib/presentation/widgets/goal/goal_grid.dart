@@ -1,98 +1,62 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import '../../../data/models/goal.dart';
+
+import '../../../core/utils/bingo_lines.dart';
+import '../../../data/models/models.dart';
 import 'goal_cell.dart';
 
 class GoalGrid extends StatelessWidget {
-  final List<Goal> goals;
-  final int gridSize;
-  final bool requireVotes;
-  final int voteThreshold;
-  final Function(int index)? onCellTap;
-  final Function(int index)? onCellLongPress;
+  final Board board;
+  final void Function(int position)? onCellTap;
+  final void Function(int position)? onCellLongPress;
 
   const GoalGrid({
     super.key,
-    required this.goals,
-    required this.gridSize,
-    this.requireVotes = false,
-    this.voteThreshold = 3,
+    required this.board,
     this.onCellTap,
     this.onCellLongPress,
   });
 
-  static const double _gap = 4.0;
-  static const double _cellRadius = 10.0;
+  static const _gap = 5.0;
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final size = board.gridSize;
+    final inLine = completedLinePositions({
+      for (final g in board.goals)
+        if (g.isCompleted && !g.isEmpty) g.position,
+    }, size);
 
     return AspectRatio(
       aspectRatio: 1,
       child: Column(
         spacing: _gap,
-        children: List.generate(gridSize, (row) {
-          return Expanded(
-            child: Row(
-              spacing: _gap,
-              children: List.generate(gridSize, (col) {
-                final index = row * gridSize + col;
-                final goal = goals[index];
-
-                Widget cell = ClipRRect(
-                  borderRadius: BorderRadius.circular(_cellRadius),
-                  child: GoalCell(
-                    index: index,
-                    goalTitle: goal.title,
-                    status: goal.status,
-                    progress: goal.progress,
-                    icon: goal.icon,
-                    imageUrl:
-                        goal.memories
-                            .where((m) => m.isBoardImage)
-                            .firstOrNull
-                            ?.imageUrl ??
-                        goal.imageUrl,
-                    commentCount: goal.commentCount,
-                    requireVotes: requireVotes,
-                    voteThreshold: voteThreshold,
-                    voteCount: goal.voteCount,
-                    onTap: onCellTap != null
-                        ? () => onCellTap!(index)
-                        : null,
-                    onLongPress: onCellLongPress != null
-                        ? () => onCellLongPress!(index)
-                        : null,
-                  ),
-                );
-
-                if (!reduceMotion) {
-                  cell = cell
-                      .animate(delay: Duration(milliseconds: 30 * index))
-                      .fadeIn(duration: 200.ms)
-                      .scale(
-                        begin: const Offset(0.95, 0.95),
-                        end: const Offset(1, 1),
-                        duration: 200.ms,
-                      );
-                }
-
-                return Expanded(child: cell);
-              }),
+        children: [
+          for (var row = 0; row < size; row++)
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _gap,
+                children: [
+                  for (var col = 0; col < size; col++)
+                    Expanded(child: _cell(row * size + col, inLine)),
+                ],
+              ),
             ),
-          );
-        }),
+        ],
       ),
     );
   }
 
-  int get completedCount => goals.where((g) => g.isCompleted).length;
-
-  int get filledCount => goals.where((g) => !g.isEmpty).length;
-
-  int get totalCount => goals.length;
-
-  double get completionPercentage =>
-      totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
+  Widget _cell(int position, Set<int> inLine) {
+    final goal = board.goals[position];
+    return GoalCell(
+      goal: goal,
+      isInLine: inLine.contains(position),
+      approvalsNeeded: goal.isEmpty ? 0 : board.approvalsNeeded(goal),
+      onTap: onCellTap == null ? null : () => onCellTap!(position),
+      onLongPress: onCellLongPress == null
+          ? null
+          : () => onCellLongPress!(position),
+    );
+  }
 }

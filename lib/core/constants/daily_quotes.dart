@@ -1,0 +1,37 @@
+const _quotes = [
+  'The secret of getting ahead is getting started.',
+  'A goal without a plan is just a wish.',
+  'Small steps every day lead to big changes.',
+  'Progress, not perfection.',
+  'What you do today matters.',
+  'Dream it. Plan it. Do it.',
+  'Your future self will thank you.',
+  'One goal at a time, one day at a time.',
+  'Discipline is choosing what you want most over what you want now.',
+  'The best time to start was yesterday. The next best time is now.',
+  'Focus on the step in front of you, not the whole staircase.',
+  'You don\'t have to be great to start, but you have to start to be great.',
+  'Consistency beats intensity.',
+  'Every accomplishment starts with the decision to try.',
+  'Be stubborn about your goals, flexible about your methods.',
+  'Little by little, a little becomes a lot.',
+  'Today\'s effort is tomorrow\'s result.',
+  'Set the goal. Make a plan. Get to work.',
+  'Success is the sum of small efforts repeated daily.',
+  'What gets measured gets done.',
+  'The only bad goal is no goal at all.',
+  'You are one decision away from a completely different life.',
+  'Push yourself, because no one else is going to do it for you.',
+  'Stay patient and trust the journey.',
+  'Great things never come from comfort zones.',
+  'It always seems impossible until it\'s done.',
+  'Don\'t count the days, make the days count.',
+  'Your limitation—it\'s only your imagination.',
+  'Wake up with determination, go to bed with satisfaction.',
+  'Action is the foundational key to all success.',
+  'The harder you work for something, the greater you\'ll feel when you achieve it.',
+];
+
+/// The same quote all day, a new one tomorrow.
+String quoteFor(DateTime date) =>
+    _quotes[date.difference(DateTime(date.year)).inDays % _quotes.length];
