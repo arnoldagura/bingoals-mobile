@@ -25,7 +25,7 @@ class PushService {
 
     // Get current token
     _fcmToken = await _messaging.getToken();
-    _log.i('FCM token: $_fcmToken');
+    _log.i('FCM token obtained (${_fcmToken != null ? "success" : "null"})');
 
     // Listen for token refresh
     _messaging.onTokenRefresh.listen((token) {

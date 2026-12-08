@@ -26,6 +26,8 @@ class GoalGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+
     return AspectRatio(
       aspectRatio: 1,
       child: Column(
@@ -38,42 +40,45 @@ class GoalGrid extends StatelessWidget {
                 final index = row * gridSize + col;
                 final goal = goals[index];
 
-                return Expanded(
-                  child:
-                      ClipRRect(
-                            borderRadius: BorderRadius.circular(_cellRadius),
-                            child: GoalCell(
-                              index: index,
-                              goalTitle: goal.title,
-                              status: goal.status,
-                              progress: goal.progress,
-                              icon: goal.icon,
-                              imageUrl:
-                                  goal.memories
-                                      .where((m) => m.isBoardImage)
-                                      .firstOrNull
-                                      ?.imageUrl ??
-                                  goal.imageUrl,
-                              commentCount: goal.commentCount,
-                              requireVotes: requireVotes,
-                              voteThreshold: voteThreshold,
-                              voteCount: goal.voteCount,
-                              onTap: onCellTap != null
-                                  ? () => onCellTap!(index)
-                                  : null,
-                              onLongPress: onCellLongPress != null
-                                  ? () => onCellLongPress!(index)
-                                  : null,
-                            ),
-                          )
-                          .animate(delay: Duration(milliseconds: 30 * index))
-                          .fadeIn(duration: 200.ms)
-                          .scale(
-                            begin: const Offset(0.95, 0.95),
-                            end: const Offset(1, 1),
-                            duration: 200.ms,
-                          ),
+                Widget cell = ClipRRect(
+                  borderRadius: BorderRadius.circular(_cellRadius),
+                  child: GoalCell(
+                    index: index,
+                    goalTitle: goal.title,
+                    status: goal.status,
+                    progress: goal.progress,
+                    icon: goal.icon,
+                    imageUrl:
+                        goal.memories
+                            .where((m) => m.isBoardImage)
+                            .firstOrNull
+                            ?.imageUrl ??
+                        goal.imageUrl,
+                    commentCount: goal.commentCount,
+                    requireVotes: requireVotes,
+                    voteThreshold: voteThreshold,
+                    voteCount: goal.voteCount,
+                    onTap: onCellTap != null
+                        ? () => onCellTap!(index)
+                        : null,
+                    onLongPress: onCellLongPress != null
+                        ? () => onCellLongPress!(index)
+                        : null,
+                  ),
                 );
+
+                if (!reduceMotion) {
+                  cell = cell
+                      .animate(delay: Duration(milliseconds: 30 * index))
+                      .fadeIn(duration: 200.ms)
+                      .scale(
+                        begin: const Offset(0.95, 0.95),
+                        end: const Offset(1, 1),
+                        duration: 200.ms,
+                      );
+                }
+
+                return Expanded(child: cell);
               }),
             ),
           );

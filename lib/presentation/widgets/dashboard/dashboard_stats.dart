@@ -176,6 +176,7 @@ class _MiniStatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     Widget iconWidget = Container(
       padding: const EdgeInsets.all(6),
@@ -186,26 +187,28 @@ class _MiniStatCard extends StatelessWidget {
       child: Icon(icon, size: 16, color: colorScheme.primary),
     );
 
-    // Pulsing flame for active streaks
-    if (showFlame && value > 0) {
-      iconWidget = iconWidget
-          .animate(onPlay: (c) => c.repeat(reverse: true))
-          .scale(
-            begin: const Offset(1.0, 1.0),
-            end: const Offset(1.15, 1.15),
-            duration: 800.ms,
-            curve: Curves.easeInOut,
-          );
-    }
+    if (!reduceMotion) {
+      // Pulsing flame for active streaks
+      if (showFlame && value > 0) {
+        iconWidget = iconWidget
+            .animate(onPlay: (c) => c.repeat(reverse: true))
+            .scale(
+              begin: const Offset(1.0, 1.0),
+              end: const Offset(1.15, 1.15),
+              duration: 800.ms,
+              curve: Curves.easeInOut,
+            );
+      }
 
-    // Subtle shimmer on gems
-    if (showSparkle && value > 0) {
-      iconWidget = iconWidget
-          .animate(onPlay: (c) => c.repeat(reverse: true))
-          .shimmer(
-            duration: 2000.ms,
-            color: colorScheme.primary.withValues(alpha: 0.3),
-          );
+      // Subtle shimmer on gems
+      if (showSparkle && value > 0) {
+        iconWidget = iconWidget
+            .animate(onPlay: (c) => c.repeat(reverse: true))
+            .shimmer(
+              duration: 2000.ms,
+              color: colorScheme.primary.withValues(alpha: 0.3),
+            );
+      }
     }
 
     return GlassCard(

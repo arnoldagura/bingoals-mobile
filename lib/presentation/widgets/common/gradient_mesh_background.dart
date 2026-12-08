@@ -41,6 +41,15 @@ class _GradientMeshBackgroundState extends State<GradientMeshBackground>
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+
+    if (reduceMotion) {
+      return Container(
+        decoration: BoxDecoration(color: widget.backgroundColor),
+        child: widget.child,
+      );
+    }
+
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {

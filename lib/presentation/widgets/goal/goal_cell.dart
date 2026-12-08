@@ -1,7 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/api_constants.dart';
-import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../data/models/goal.dart';
 
@@ -73,18 +72,25 @@ class _GoalCellState extends State<GoalCell>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return GestureDetector(
-      onTapDown: (_) => _scaleController.forward(),
-      onTapUp: (_) {
-        _scaleController.reverse();
-        widget.onTap?.call();
-      },
-      onTapCancel: () => _scaleController.reverse(),
-      onLongPress: () {
-        _scaleController.reverse();
-        widget.onLongPress?.call();
-      },
-      child: AnimatedBuilder(
+    final semanticLabel = isEmpty
+        ? 'Empty goal cell ${widget.index + 1}'
+        : '${widget.goalTitle}, ${widget.status.name}${widget.progress > 0 ? ', ${widget.progress}% complete' : ''}';
+
+    return Semantics(
+      label: semanticLabel,
+      button: true,
+      child: GestureDetector(
+        onTapDown: (_) => _scaleController.forward(),
+        onTapUp: (_) {
+          _scaleController.reverse();
+          widget.onTap?.call();
+        },
+        onTapCancel: () => _scaleController.reverse(),
+        onLongPress: () {
+          _scaleController.reverse();
+          widget.onLongPress?.call();
+        },
+        child: AnimatedBuilder(
         animation: _scaleAnimation,
         builder: (context, child) =>
             Transform.scale(scale: _scaleAnimation.value, child: child),
@@ -112,21 +118,22 @@ class _GoalCellState extends State<GoalCell>
               : _buildFilledCell(colorScheme),
         ),
       ),
+    ),
     );
   }
 
   Color _backgroundColor(ColorScheme cs) {
-    if (isEmpty) return AppColors.surfaceLight.withValues(alpha: 0.5);
+    if (isEmpty) return cs.surfaceContainerHighest.withValues(alpha: 0.5);
     switch (widget.status) {
       case GoalStatus.inProgress:
-        return const Color(0xFFFFF8F0); // warm amber tint
+        return cs.secondaryContainer.withValues(alpha: 0.4);
       case GoalStatus.completed:
         if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty) {
           return Colors.transparent;
         }
         return cs.primaryContainer;
       case GoalStatus.notStarted:
-        return AppColors.surfaceLight;
+        return cs.surfaceContainerHighest;
     }
   }
 
@@ -360,9 +367,7 @@ class _GoalCellState extends State<GoalCell>
               child: LinearProgressIndicator(
                 value: widget.progress / 100,
                 minHeight: 2,
-                backgroundColor: AppColors.cardBorderLight.withValues(
-                  alpha: 0.3,
-                ),
+                backgroundColor: cs.outline.withValues(alpha: 0.15),
                 valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
               ),
             ),
@@ -401,7 +406,7 @@ class _GoalCellState extends State<GoalCell>
             value: widget.progress / 100,
             strokeWidth: 2.5,
             strokeCap: StrokeCap.round,
-            backgroundColor: AppColors.cardBorderLight.withValues(alpha: 0.4),
+            backgroundColor: cs.outline.withValues(alpha: 0.2),
             color: cs.primary,
           ),
         );

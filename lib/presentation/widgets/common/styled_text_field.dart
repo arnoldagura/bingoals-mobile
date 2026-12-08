@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/typography.dart';
 
 class StyledTextField extends StatelessWidget {
   final TextEditingController? controller;
@@ -46,24 +47,18 @@ class StyledTextField extends StatelessWidget {
       onChanged: onChanged,
       maxLines: maxLines,
       autofocus: autofocus,
-      style: TextStyle(
-        fontFamily: 'DM Sans',
-        fontSize: 15,
-        fontWeight: FontWeight.w400,
+      style: AppTypography.bodyLarge.copyWith(
         color: colorScheme.onSurface,
+        fontSize: 15,
       ),
       decoration: InputDecoration(
         labelText: labelText,
         hintText: hintText,
-        labelStyle: TextStyle(
-          fontFamily: 'DM Sans',
-          fontSize: 14,
+        labelStyle: AppTypography.bodyMedium.copyWith(
           fontWeight: FontWeight.w500,
           color: colorScheme.onSurface.withValues(alpha: 0.5),
         ),
-        hintStyle: TextStyle(
-          fontFamily: 'DM Sans',
-          fontSize: 14,
+        hintStyle: AppTypography.bodyMedium.copyWith(
           color: colorScheme.onSurface.withValues(alpha: 0.35),
         ),
         filled: true,

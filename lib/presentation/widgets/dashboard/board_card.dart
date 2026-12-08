@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/board_categories.dart';
+import '../../../core/theme/typography.dart';
 import '../../../data/models/models.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class BoardCard extends StatefulWidget {
   final BoardSummary board;
@@ -81,9 +81,7 @@ class _BoardCardState extends State<BoardCard>
         child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            color: isDark
-                ? colorScheme.surface.withValues(alpha: 0.9)
-                : Colors.white,
+            color: colorScheme.surface,
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
@@ -121,21 +119,10 @@ class _BoardCardState extends State<BoardCard>
                                   Expanded(
                                     child: Text(
                                       board.title,
-                                      style:
-                                          // GoogleFonts.playfairDisplay(
-                                          //   fontSize: 18,
-                                          //   fontWeight: FontWeight.w700,
-                                          //   color: colorScheme.onSurface,
-                                          //   height: 1.2,
-                                          //   letterSpacing: -0.3,
-                                          // ),
-                                          TextStyle(
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w700,
-                                            color: colorScheme.onSurface,
-                                            height: 1.2,
-                                            letterSpacing: -0.3,
-                                          ),
+                                      style: AppTypography.headlineSmall.copyWith(
+                                        color: colorScheme.onSurface,
+                                        height: 1.2,
+                                      ),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -145,13 +132,10 @@ class _BoardCardState extends State<BoardCard>
                               const SizedBox(height: 6),
                               Text(
                                 '${board.year}',
-                                style: TextStyle(
-                                  fontSize: 12,
+                                style: AppTypography.labelMedium.copyWith(
                                   color: colorScheme.onSurface.withValues(
                                     alpha: 0.45,
                                   ),
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: 0.5,
                                 ),
                               ),
                               const Spacer(),
