@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
 import '../../../data/models/goal.dart';
 
@@ -12,6 +13,9 @@ class GoalCell extends StatefulWidget {
   final String? icon;
   final String? imageUrl;
   final int commentCount;
+  final bool requireVotes;
+  final int voteThreshold;
+  final int voteCount;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -24,6 +28,9 @@ class GoalCell extends StatefulWidget {
     this.icon,
     this.imageUrl,
     this.commentCount = 0,
+    this.requireVotes = false,
+    this.voteThreshold = 3,
+    this.voteCount = 0,
     this.onTap,
     this.onLongPress,
   });
@@ -92,9 +99,9 @@ class _GoalCellState extends State<GoalCell>
             boxShadow: widget.status == GoalStatus.completed && !isEmpty
                 ? [
                     BoxShadow(
-                      color: colorScheme.primary.withValues(alpha: 0.25),
-                      blurRadius: 12,
-                      spreadRadius: 1,
+                      color: colorScheme.primary.withValues(alpha: 0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
                   ]
                 : null,
@@ -109,27 +116,26 @@ class _GoalCellState extends State<GoalCell>
   }
 
   Color _backgroundColor(ColorScheme cs) {
-    if (isEmpty) return cs.surfaceContainerHighest;
+    if (isEmpty) return AppColors.surfaceLight.withValues(alpha: 0.5);
     switch (widget.status) {
       case GoalStatus.inProgress:
-        // Subtle primary tint — distinct from not-started without being dark
-        return cs.primary.withValues(alpha: 0.08);
+        return const Color(0xFFFFF8F0); // warm amber tint
       case GoalStatus.completed:
         if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty) {
           return Colors.transparent;
         }
         return cs.primaryContainer;
       case GoalStatus.notStarted:
-        return cs.surfaceContainerHighest;
+        return AppColors.surfaceLight;
     }
   }
 
   Widget _buildEmptyCell(ColorScheme cs) {
     return Center(
       child: Icon(
-        Icons.add_rounded,
-        color: cs.onSurface.withValues(alpha: 0.2),
-        size: 24,
+        Icons.add,
+        color: cs.onSurface.withValues(alpha: 0.15),
+        size: 16,
       ),
     );
   }
@@ -273,11 +279,13 @@ class _GoalCellState extends State<GoalCell>
             padding: const EdgeInsets.all(6),
             child: Text(
               widget.goalTitle!,
-              style: AppTypography.bodySmall.copyWith(
+              style: AppTypography.labelMedium.copyWith(
                 color: widget.status == GoalStatus.completed
                     ? cs.onPrimaryContainer
                     : cs.onSurface,
-                fontWeight: FontWeight.w500,
+                fontStyle: widget.status == GoalStatus.completed
+                    ? FontStyle.italic
+                    : FontStyle.normal,
               ),
               textAlign: TextAlign.center,
               maxLines: 3,
@@ -286,8 +294,11 @@ class _GoalCellState extends State<GoalCell>
           ),
         ),
         Positioned(top: 3, right: 3, child: _buildStatusIndicator(cs)),
-        // Long-press hint for not-started goals
-        if (widget.status == GoalStatus.notStarted &&
+        // Vote chip bottom-left when voting is required and goal isn't completed
+        if (widget.requireVotes && widget.status != GoalStatus.completed)
+          Positioned(bottom: 3, left: 3, child: _buildVoteChip(cs))
+        // Long-press hint for not-started goals (only when voting is off)
+        else if (widget.status == GoalStatus.notStarted &&
             widget.onLongPress != null)
           Positioned(
             bottom: 3,
@@ -348,8 +359,10 @@ class _GoalCellState extends State<GoalCell>
               ),
               child: LinearProgressIndicator(
                 value: widget.progress / 100,
-                minHeight: 3,
-                backgroundColor: cs.onSurface.withValues(alpha: 0.08),
+                minHeight: 2,
+                backgroundColor: AppColors.cardBorderLight.withValues(
+                  alpha: 0.3,
+                ),
                 valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
               ),
             ),
@@ -358,17 +371,37 @@ class _GoalCellState extends State<GoalCell>
     );
   }
 
+  /// Small "2/3 ✓" vote progress chip shown on non-completed goals when voting is on.
+  Widget _buildVoteChip(ColorScheme cs) {
+    final color = cs.onSurface.withValues(alpha: 0.45);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.how_to_vote_outlined, size: 8, color: color),
+        const SizedBox(width: 2),
+        Text(
+          '${widget.voteCount}/${widget.voteThreshold}',
+          style: TextStyle(
+            fontSize: 7,
+            color: color,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildStatusIndicator(ColorScheme cs) {
     switch (widget.status) {
       case GoalStatus.inProgress:
         return SizedBox(
-          width: 20,
-          height: 20,
+          width: 16,
+          height: 16,
           child: CircularProgressIndicator(
             value: widget.progress / 100,
-            strokeWidth: 3,
+            strokeWidth: 2.5,
             strokeCap: StrokeCap.round,
-            backgroundColor: cs.onSurface.withValues(alpha: 0.12),
+            backgroundColor: AppColors.cardBorderLight.withValues(alpha: 0.4),
             color: cs.primary,
           ),
         );

@@ -56,6 +56,8 @@ class Board {
   final List<Goal> goals;
   final List<MemberInfo> members;
   final bool isDefault;
+  final bool requireVotes;
+  final int voteThreshold;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -71,6 +73,8 @@ class Board {
     required this.goals,
     this.members = const [],
     this.isDefault = false,
+    this.requireVotes = false,
+    this.voteThreshold = 3,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -117,6 +121,8 @@ class Board {
     List<Goal>? goals,
     List<MemberInfo>? members,
     bool? isDefault,
+    bool? requireVotes,
+    int? voteThreshold,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -132,6 +138,8 @@ class Board {
       goals: goals ?? this.goals,
       members: members ?? this.members,
       isDefault: isDefault ?? this.isDefault,
+      requireVotes: requireVotes ?? this.requireVotes,
+      voteThreshold: voteThreshold ?? this.voteThreshold,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
     );
@@ -155,6 +163,8 @@ class Board {
       'graceSquareTitle': graceSquareTitle,
       'goals': goals.map((g) => g.toJson()).toList(),
       'isDefault': isDefault,
+      'requireVotes': requireVotes,
+      'voteThreshold': voteThreshold,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -182,6 +192,8 @@ class Board {
               .toList() ??
           [],
       isDefault: json['isDefault'] as bool? ?? false,
+      requireVotes: json['requireVotes'] as bool? ?? false,
+      voteThreshold: json['voteThreshold'] as int? ?? 3,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );

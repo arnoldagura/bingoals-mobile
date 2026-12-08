@@ -88,16 +88,19 @@ class BoardActions {
   Future<void> deleteBoard(String boardId) async {
     await _api.deleteBoard(boardId);
     _ref.invalidate(boardSummariesProvider);
+    _ref.invalidate(boardDetailProvider(boardId));
   }
 
   Future<void> renameBoard(String boardId, String newTitle) async {
     await _api.updateBoard(boardId, title: newTitle);
     _ref.invalidate(boardSummariesProvider);
+    _ref.invalidate(boardDetailProvider(boardId));
   }
 
   Future<void> setDefaultBoard(String boardId) async {
     await _api.updateBoard(boardId, isDefault: true);
     _ref.invalidate(boardSummariesProvider);
+    _ref.invalidate(boardDetailProvider(boardId));
   }
 
   Future<void> updateGoalTitle(
@@ -335,6 +338,27 @@ class BoardActions {
   Future<void> deleteComment(String goalId, String commentId) async {
     await _api.deleteComment(goalId, commentId);
     _ref.invalidate(goalCommentsProvider(goalId));
+  }
+
+  /// Toggle an approval vote on a goal. Invalidates board detail to refresh vote counts.
+  Future<Map<String, dynamic>> toggleVote(
+      String goalId, String boardId) async {
+    final result = await _api.toggleVote(goalId);
+    _ref.invalidate(boardDetailProvider(boardId));
+    _ref.invalidate(goalVotesProvider(goalId));
+    return result;
+  }
+
+  /// Update vote settings for a board (owner only).
+  Future<void> updateBoardVoteSettings(
+      String boardId, bool requireVotes, int voteThreshold) async {
+    await _api.updateBoard(
+      boardId,
+      requireVotes: requireVotes,
+      voteThreshold: voteThreshold,
+    );
+    _ref.invalidate(boardDetailProvider(boardId));
+    _ref.invalidate(boardSummariesProvider);
   }
 }
 

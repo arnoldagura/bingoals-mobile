@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/board_categories.dart';
 import '../../../data/models/models.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class BoardCard extends StatefulWidget {
   final BoardSummary board;
@@ -8,6 +9,7 @@ class BoardCard extends StatefulWidget {
   final VoidCallback? onRename;
   final VoidCallback? onDelete;
   final VoidCallback? onSetDefault;
+  final VoidCallback? onBoardSettings;
 
   const BoardCard({
     super.key,
@@ -16,6 +18,7 @@ class BoardCard extends StatefulWidget {
     this.onRename,
     this.onDelete,
     this.onSetDefault,
+    this.onBoardSettings,
   });
 
   @override
@@ -76,6 +79,7 @@ class _BoardCardState extends State<BoardCard>
           });
         },
         child: Container(
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: isDark
                 ? colorScheme.surface.withValues(alpha: 0.9)
@@ -93,127 +97,52 @@ class _BoardCardState extends State<BoardCard>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Left accent border
                 Container(
                   width: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 4),
                   decoration: BoxDecoration(
                     color: accent,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      bottomLeft: Radius.circular(16),
-                    ),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                // Card content
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+                    padding: const EdgeInsets.fromLTRB(15, 16, 12, 16),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Left: title + badges
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Title row with more menu
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(
                                     child: Text(
                                       board.title,
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        color: colorScheme.onSurface,
-                                        height: 1.2,
-                                        letterSpacing: -0.3,
-                                      ),
+                                      style:
+                                          // GoogleFonts.playfairDisplay(
+                                          //   fontSize: 18,
+                                          //   fontWeight: FontWeight.w700,
+                                          //   color: colorScheme.onSurface,
+                                          //   height: 1.2,
+                                          //   letterSpacing: -0.3,
+                                          // ),
+                                          TextStyle(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w700,
+                                            color: colorScheme.onSurface,
+                                            height: 1.2,
+                                            letterSpacing: -0.3,
+                                          ),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  SizedBox(
-                                    width: 32,
-                                    height: 32,
-                                    child: PopupMenuButton<String>(
-                                      icon: Icon(
-                                        Icons.more_horiz,
-                                        size: 18,
-                                        color: colorScheme.onSurface.withValues(
-                                          alpha: 0.4,
-                                        ),
-                                      ),
-                                      padding: EdgeInsets.zero,
-                                      onSelected: (value) {
-                                        switch (value) {
-                                          case 'rename':
-                                            widget.onRename?.call();
-                                            break;
-                                          case 'default':
-                                            widget.onSetDefault?.call();
-                                            break;
-                                          case 'delete':
-                                            widget.onDelete?.call();
-                                            break;
-                                        }
-                                      },
-                                      itemBuilder: (context) => [
-                                        const PopupMenuItem(
-                                          value: 'rename',
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.edit_outlined,
-                                                size: 18,
-                                              ),
-                                              SizedBox(width: 8),
-                                              Text('Rename'),
-                                            ],
-                                          ),
-                                        ),
-                                        if (!board.isDefault)
-                                          const PopupMenuItem(
-                                            value: 'default',
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.star_outline,
-                                                  size: 18,
-                                                ),
-                                                SizedBox(width: 8),
-                                                Text('Set as default'),
-                                              ],
-                                            ),
-                                          ),
-                                        PopupMenuItem(
-                                          value: 'delete',
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.delete_outline,
-                                                size: 18,
-                                                color: colorScheme.error,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                'Delete',
-                                                style: TextStyle(
-                                                  color: colorScheme.error,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
                                     ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 6),
-                              // Year chip
                               Text(
                                 '${board.year}',
                                 style: TextStyle(
@@ -277,6 +206,84 @@ class _BoardCardState extends State<BoardCard>
                               completedPositions: board.completedPositions,
                               gridSize: board.gridSize,
                               accentColor: accent,
+                            ),
+                          ],
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            const SizedBox(width: 4),
+                            SizedBox(
+                              width: 32,
+                              height: 32,
+                              child: PopupMenuButton<String>(
+                                icon: Icon(
+                                  Icons.more_horiz,
+                                  size: 18,
+                                  color: colorScheme.onSurface.withValues(
+                                    alpha: 0.4,
+                                  ),
+                                ),
+                                padding: EdgeInsets.zero,
+                                onSelected: (value) {
+                                  switch (value) {
+                                    case 'rename':
+                                      widget.onRename?.call();
+                                      break;
+                                    case 'default':
+                                      widget.onSetDefault?.call();
+                                      break;
+                                    case 'delete':
+                                      widget.onDelete?.call();
+                                      break;
+                                    case 'settings':
+                                      widget.onBoardSettings?.call();
+                                      break;
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  const PopupMenuItem(
+                                    value: 'rename',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.edit_outlined, size: 18),
+                                        SizedBox(width: 8),
+                                        Text('Rename'),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!board.isDefault)
+                                    const PopupMenuItem(
+                                      value: 'default',
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.star_outline, size: 18),
+                                          SizedBox(width: 8),
+                                          Text('Set as default'),
+                                        ],
+                                      ),
+                                    ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.delete_outline,
+                                          size: 18,
+                                          color: colorScheme.error,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Delete',
+                                          style: TextStyle(
+                                            color: colorScheme.error,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -375,37 +382,31 @@ class _MiniGridPreview extends StatelessWidget {
     required this.accentColor,
   });
 
-  /// Returns positions that are part of at least one completed bingo line.
-  Set<int> _bingoPositions(Set<int> completed) {
-    final bingo = <int>{};
-    // Rows
+  Set<int> _goalPositions(Set<int> completed) {
+    final goal = <int>{};
     for (int r = 0; r < gridSize; r++) {
       final row = List.generate(gridSize, (c) => r * gridSize + c);
-      if (row.every(completed.contains)) bingo.addAll(row);
+      if (row.every(completed.contains)) goal.addAll(row);
     }
-    // Columns
     for (int c = 0; c < gridSize; c++) {
       final col = List.generate(gridSize, (r) => r * gridSize + c);
-      if (col.every(completed.contains)) bingo.addAll(col);
+      if (col.every(completed.contains)) goal.addAll(col);
     }
-    // Main diagonal
     final main = List.generate(gridSize, (i) => i * gridSize + i);
-    if (main.every(completed.contains)) bingo.addAll(main);
-    // Anti-diagonal
+    if (main.every(completed.contains)) goal.addAll(main);
     final anti = List.generate(
       gridSize,
       (i) => i * gridSize + (gridSize - 1 - i),
     );
-    if (anti.every(completed.contains)) bingo.addAll(anti);
-    return bingo;
+    if (anti.every(completed.contains)) goal.addAll(anti);
+    return goal;
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final completedSet = completedPositions.toSet();
-    final bingoSet = _bingoPositions(completedSet);
-    // Cap display at 5x5 to keep it compact regardless of grid size
+    final goalSet = _goalPositions(completedSet);
     final displaySize = gridSize > 5 ? 5 : gridSize;
 
     return SizedBox(
@@ -420,7 +421,6 @@ class _MiniGridPreview extends StatelessWidget {
         ),
         itemCount: displaySize * displaySize,
         itemBuilder: (context, displayIndex) {
-          // Map display index back to actual board position
           final displayRow = displayIndex ~/ displaySize;
           final displayCol = displayIndex % displaySize;
           final actualRow = gridSize > 5
@@ -431,7 +431,6 @@ class _MiniGridPreview extends StatelessWidget {
               : displayCol;
           final actualIndex = actualRow * gridSize + actualCol;
 
-          // Check completion and bingo membership
           bool isCompleted = false;
           bool isBingo = false;
           if (gridSize > 5) {
@@ -451,14 +450,14 @@ class _MiniGridPreview extends StatelessWidget {
                 final pos = r * gridSize + c;
                 if (completedSet.contains(pos)) {
                   isCompleted = true;
-                  if (bingoSet.contains(pos)) isBingo = true;
+                  if (goalSet.contains(pos)) isBingo = true;
                   break outer;
                 }
               }
             }
           } else {
             isCompleted = completedSet.contains(actualIndex);
-            isBingo = bingoSet.contains(actualIndex);
+            isBingo = goalSet.contains(actualIndex);
           }
 
           return Container(

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../../data/models/goal.dart';
 import 'goal_cell.dart';
 
 class GoalGrid extends StatelessWidget {
   final List<Goal> goals;
   final int gridSize;
+  final bool requireVotes;
+  final int voteThreshold;
   final Function(int index)? onCellTap;
   final Function(int index)? onCellLongPress;
 
@@ -12,6 +15,8 @@ class GoalGrid extends StatelessWidget {
     super.key,
     required this.goals,
     required this.gridSize,
+    this.requireVotes = false,
+    this.voteThreshold = 3,
     this.onCellTap,
     this.onCellLongPress,
   });
@@ -34,28 +39,40 @@ class GoalGrid extends StatelessWidget {
                 final goal = goals[index];
 
                 return Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(_cellRadius),
-                    child: GoalCell(
-                      index: index,
-                      goalTitle: goal.title,
-                      status: goal.status,
-                      progress: goal.progress,
-                      icon: goal.icon,
-                      imageUrl: goal.memories
-                              .where((m) => m.isBoardImage)
-                              .firstOrNull
-                              ?.imageUrl ??
-                          goal.imageUrl,
-                      commentCount: goal.commentCount,
-                      onTap: onCellTap != null
-                          ? () => onCellTap!(index)
-                          : null,
-                      onLongPress: onCellLongPress != null
-                          ? () => onCellLongPress!(index)
-                          : null,
-                    ),
-                  ),
+                  child:
+                      ClipRRect(
+                            borderRadius: BorderRadius.circular(_cellRadius),
+                            child: GoalCell(
+                              index: index,
+                              goalTitle: goal.title,
+                              status: goal.status,
+                              progress: goal.progress,
+                              icon: goal.icon,
+                              imageUrl:
+                                  goal.memories
+                                      .where((m) => m.isBoardImage)
+                                      .firstOrNull
+                                      ?.imageUrl ??
+                                  goal.imageUrl,
+                              commentCount: goal.commentCount,
+                              requireVotes: requireVotes,
+                              voteThreshold: voteThreshold,
+                              voteCount: goal.voteCount,
+                              onTap: onCellTap != null
+                                  ? () => onCellTap!(index)
+                                  : null,
+                              onLongPress: onCellLongPress != null
+                                  ? () => onCellLongPress!(index)
+                                  : null,
+                            ),
+                          )
+                          .animate(delay: Duration(milliseconds: 30 * index))
+                          .fadeIn(duration: 200.ms)
+                          .scale(
+                            begin: const Offset(0.95, 0.95),
+                            end: const Offset(1, 1),
+                            duration: 200.ms,
+                          ),
                 );
               }),
             ),
@@ -65,11 +82,9 @@ class GoalGrid extends StatelessWidget {
     );
   }
 
-  int get completedCount =>
-      goals.where((g) => g.isCompleted).length;
+  int get completedCount => goals.where((g) => g.isCompleted).length;
 
-  int get filledCount =>
-      goals.where((g) => !g.isEmpty).length;
+  int get filledCount => goals.where((g) => !g.isEmpty).length;
 
   int get totalCount => goals.length;
 

@@ -46,6 +46,8 @@ class Goal {
   final Reflection? reflection;
   final int completedByCount; // How many members completed this (shared boards only)
   final int commentCount;     // Number of comments on this goal
+  final int voteCount;        // Number of approval votes
+  final bool userVoted;       // Whether the current user has voted
 
   const Goal({
     required this.id,
@@ -67,6 +69,8 @@ class Goal {
     this.reflection,
     this.completedByCount = 0,
     this.commentCount = 0,
+    this.voteCount = 0,
+    this.userVoted = false,
   });
 
   bool get isEmpty => title == null || title!.isEmpty;
@@ -93,6 +97,8 @@ class Goal {
     Reflection? reflection,
     int? completedByCount,
     int? commentCount,
+    int? voteCount,
+    bool? userVoted,
   }) {
     return Goal(
       id: id ?? this.id,
@@ -114,6 +120,8 @@ class Goal {
       reflection: reflection ?? this.reflection,
       completedByCount: completedByCount ?? this.completedByCount,
       commentCount: commentCount ?? this.commentCount,
+      voteCount: voteCount ?? this.voteCount,
+      userVoted: userVoted ?? this.userVoted,
     );
   }
 
@@ -179,6 +187,8 @@ class Goal {
           : null,
       completedByCount: json['completedByCount'] as int? ?? 0,
       commentCount: json['commentCount'] as int? ?? 0,
+      voteCount: json['voteCount'] as int? ?? 0,
+      userVoted: json['userVoted'] as bool? ?? false,
     );
   }
 }

@@ -8,12 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/board_categories.dart';
 import '../../../core/theme/colors.dart';
 import '../../../core/theme/typography.dart';
+import '../../../data/api/boards_api.dart';
 import '../../../data/api/websocket_service.dart';
 import '../../../data/models/models.dart';
 import '../../../data/providers/auth_provider.dart';
@@ -75,7 +77,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     _wsSubscription = ws.events.listen((event) {
       if (!mounted) return;
 
-      // Refresh notification badge for events that create notifications
       ref.invalidate(notificationsProvider);
 
       switch (event.type) {
@@ -119,6 +120,15 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
           }
           ref.invalidate(boardActivityProvider(widget.boardId));
           break;
+        case 'vote_updated':
+          if (event.data is Map) {
+            final goalId = (event.data as Map)['goalId'] as String?;
+            if (goalId != null) {
+              ref.invalidate(goalVotesProvider(goalId));
+            }
+          }
+          ref.invalidate(boardDetailProvider(widget.boardId));
+          break;
       }
     });
   }
@@ -155,7 +165,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     final miniGoalPctController = TextEditingController();
     final cat = BoardCategory.fromKey(board.category);
     final togglingMgId = ValueNotifier<String?>(null);
-    // Tab selector for existing goals (0=Goal, 1=Progress, 2=Journal)
     final dialogTab = ValueNotifier<int>(0);
 
     showStyledBottomSheet(
@@ -168,7 +177,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
           final latestGoal = latestBoard?.goals[position] ?? goal;
           final colorScheme = Theme.of(sheetContext).colorScheme;
 
-          // Small caps section label helper
           Widget sectionLabel(String text) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
@@ -185,7 +193,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ── Drag handle ──
               Center(
                 child: Padding(
                   padding: const EdgeInsets.only(top: 12, bottom: 8),
@@ -199,26 +206,29 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   ),
                 ),
               ),
-              // ── Tab selector (shown only for existing goals) ──
               if (!goal.isEmpty)
                 ValueListenableBuilder<int>(
                   valueListenable: dialogTab,
-                  builder: (_, tab, _) => Padding(
+                  builder: (_, tab, _) {
+                    final tabs = [
+                      (0, 'Goal'),
+                      (1, 'Progress'),
+                      (2, 'Journal'),
+                      if (board.isShared && latestGoal.isCompleted)
+                        (3, 'Perspectives'),
+                    ];
+                    return Padding(
                     padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                     child: Row(
                       children: [
-                        for (final entry in [
-                          (0, 'Goal'),
-                          (1, 'Progress'),
-                          (2, 'Journal'),
-                        ])
+                        for (final entry in tabs)
                           Expanded(
                             child: GestureDetector(
                               onTap: () => dialogTab.value = entry.$1,
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 150),
                                 margin: EdgeInsets.only(
-                                  right: entry.$1 < 2 ? 6 : 0,
+                                  right: entry != tabs.last ? 6 : 0,
                                 ),
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 8,
@@ -251,7 +261,8 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                           ),
                       ],
                     ),
-                  ),
+                  );
+                  },
                 ),
               Flexible(
                 child: SingleChildScrollView(
@@ -260,7 +271,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // ── Category chip + close button ──
                       Row(
                         children: [
                           if (cat != null) ...[
@@ -335,7 +345,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // ── Goal title ──
                       StyledTextField(
                         controller: _goalTitleController,
                         autofocus: goal.isEmpty,
@@ -347,7 +356,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      // ── Tab content (existing goals only) ──
                       if (!latestGoal.isEmpty)
                         ValueListenableBuilder<int>(
                           valueListenable: dialogTab,
@@ -355,7 +363,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // ── Tab 0: Goal (Mood picker) ──
                               if (tab == 0) ...[
                                 sectionLabel('MOOD'),
                                 _MoodPicker(
@@ -376,7 +383,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                 ),
                                 const SizedBox(height: 28),
                               ],
-                              // ── Tab 1: Progress (Milestones) ──
                               if (tab == 1) ...[
                                 sectionLabel('MILESTONES'),
                                 if (latestGoal.miniGoals.isNotEmpty) ...[
@@ -417,7 +423,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                   ),
                                   const SizedBox(height: 14),
                                 ],
-                                // Milestone rows with circle checkboxes
                                 ...() {
                                   final effs = _effectivePercentages(
                                     latestGoal.miniGoals,
@@ -457,7 +462,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                           ),
                                           child: Row(
                                             children: [
-                                              // Animated circle toggle with loading
                                               ValueListenableBuilder<String?>(
                                                 valueListenable: togglingMgId,
                                                 builder: (_, toggling, _) {
@@ -605,7 +609,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                                 ),
                                               ),
                                               const SizedBox(width: 4),
-                                              // Camera icon for memory upload
                                               GestureDetector(
                                                 onTap: () =>
                                                     _pickImageForMilestone(
@@ -686,7 +689,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                       )
                                       .toList();
                                 }(),
-                                // + Add Milestone
                                 GestureDetector(
                                   onTap: () => _showAddMiniGoalDialog(
                                     sheetContext,
@@ -736,9 +738,7 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                 ),
                                 const SizedBox(height: 28),
                               ],
-                              // ── Tab 2: Journal ──
                               if (tab == 2) ...[
-                                // ── Journal Notes ──
                                 sectionLabel('JOURNAL NOTES'),
                                 StyledTextField(
                                   controller: _notesController,
@@ -747,7 +747,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                 ),
                                 const SizedBox(height: 24),
 
-                                // ── Reflection (completed goals only) ──
                                 if (latestGoal.isCompleted) ...[
                                   sectionLabel('REFLECTION'),
                                   _buildReflectionField(
@@ -768,7 +767,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                   const SizedBox(height: 24),
                                 ],
 
-                                // ── Memories ──
                                 sectionLabel('MEMORIES'),
                                 SizedBox(
                                   height: 110,
@@ -886,7 +884,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                           ),
                                         );
                                       }),
-                                      // Add memory button
                                       GestureDetector(
                                         onTap: () => _pickImageForGoal(
                                           sheetContext,
@@ -939,16 +936,32 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                                 ),
                                 const SizedBox(height: 28),
 
-                                // ── Comments (shared boards only) ──
-                                if (board.isShared) ...[
-                                  const Divider(
-                                    height: 24,
-                                    thickness: 0.5,
+                                if (board.isShared &&
+                                    board.requireVotes &&
+                                    board.members.length >= 2) ...[
+                                  const Divider(height: 24, thickness: 0.5),
+                                  sectionLabel('APPROVALS'),
+                                  _ApprovalsSection(
+                                    goalId: latestGoal.id,
+                                    boardId: widget.boardId,
+                                    voteThreshold: board.voteThreshold,
+                                    isCompleted: latestGoal.isCompleted,
                                   ),
+                                  const SizedBox(height: 8),
+                                ],
+
+                                if (board.isShared) ...[
+                                  const Divider(height: 24, thickness: 0.5),
                                   sectionLabel('COMMENTS'),
                                   _CommentsSection(goalId: latestGoal.id),
                                   const SizedBox(height: 8),
                                 ],
+                              ],
+
+                              if (tab == 3 &&
+                                  board.isShared &&
+                                  latestGoal.isCompleted) ...[
+                                _PerspectivesSection(goalId: latestGoal.id),
                               ],
                             ],
                           ),
@@ -957,14 +970,12 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   ),
                 ),
               ),
-              // ── Sticky action bar (always visible at bottom) ──
               const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Stamp Complete / Mark Incomplete
                     if (!goal.isEmpty && latestGoal.miniGoals.isEmpty) ...[
                       SizedBox(
                         width: double.infinity,
@@ -1028,7 +1039,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    // Save / Create Goal
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
@@ -1050,7 +1060,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                         ),
                       ),
                     ),
-                    // Delete Goal
                     if (!goal.isEmpty) ...[
                       const SizedBox(height: 10),
                       Center(
@@ -1159,7 +1168,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     );
     if (image == null) return;
     if (!mounted) return;
-    // Prompt for optional label
     final labelController = TextEditingController();
     final label = await showDialog<String>(
       context: context,
@@ -1375,7 +1383,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     titleCtrl.clear();
     pctCtrl.clear();
 
-    // Remaining weight budget for new milestone
     final usedPct = goal.miniGoals
         .where((mg) => mg.percentage != null)
         .fold<int>(0, (s, mg) => s + mg.percentage!);
@@ -1428,7 +1435,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   if (title.isEmpty) return;
                   final pctText = pctCtrl.text.trim();
                   final pct = pctText.isEmpty ? null : int.tryParse(pctText);
-                  // Validate weight
                   if (pct != null) {
                     if (pct < 1 || pct > 100) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1483,7 +1489,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
       text: miniGoal.percentage != null ? '${miniGoal.percentage}' : '',
     );
 
-    // Remaining budget excluding this milestone's own weight
     final usedPct = goal.miniGoals
         .where((mg) => mg.percentage != null && mg.id != miniGoal.id)
         .fold<int>(0, (s, mg) => s + mg.percentage!);
@@ -1643,7 +1648,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Progress bar
                 Row(
                   children: [
                     Expanded(
@@ -1669,13 +1673,11 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                // Custom milestone rows
                 ...latestGoal.miniGoals.asMap().entries.map(
                   (e) => Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Row(
                       children: [
-                        // Circle toggle with loading
                         ValueListenableBuilder<String?>(
                           valueListenable: togglingMgId,
                           builder: (_, toggling, _) {
@@ -1737,7 +1739,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                           },
                         ),
                         const SizedBox(width: 14),
-                        // Title + percentage
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1853,7 +1854,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                 ),
               ),
               const Divider(height: 16),
-              // Open milestones — only if goal has milestones and is not done
               if (goal.miniGoals.isNotEmpty && !goal.isCompleted)
                 ListTile(
                   leading: const Icon(Icons.checklist_rounded),
@@ -1876,7 +1876,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                     _showIconPhotoPicker(position, completeFirst: true);
                   },
                 ),
-              // Mark Incomplete — only if already completed
               if (goal.isCompleted)
                 ListTile(
                   leading: const Icon(Icons.undo),
@@ -1893,7 +1892,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                     }
                   },
                 ),
-              // Edit goal — always available
               ListTile(
                 leading: const Icon(Icons.edit_outlined),
                 title: const Text('Edit Goal'),
@@ -1927,7 +1925,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
         _confettiController.play();
         final milestones =
             (result['milestones'] as List?)?.cast<String>() ?? [];
-        // Full board completion — show the celebration sheet
         if (milestones.contains('blackout')) {
           final board = ref
               .read(boardDetailProvider(widget.boardId))
@@ -2090,7 +2087,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
   }
 
   void _showInviteSheet() async {
-    // Generate invite immediately, then show the code
     try {
       final invite = await ref
           .read(boardActionsProvider)
@@ -2370,7 +2366,6 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
         ),
       ),
       data: (board) {
-        // Watch the WebSocket provider to keep it alive for shared boards
         if (board.isShared) {
           final ws = ref.watch(boardWebSocketProvider(widget.boardId));
           _listenToWebSocket(ws);
@@ -2383,9 +2378,12 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   children: [
                     _buildHeader(board, colorScheme),
                     Expanded(
-                      child: _viewMode == BoardViewMode.grid
-                          ? _buildGridView(board)
-                          : _buildVisionBoard(board, colorScheme),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: _viewMode == BoardViewMode.grid
+                            ? _buildGridView(board)
+                            : _buildVisionBoard(board, colorScheme),
+                      ),
                     ),
                   ],
                 ),
@@ -2411,12 +2409,14 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
   }
 
   Widget _buildHeader(Board board, ColorScheme colorScheme) {
+    final cat = BoardCategory.fromKey(board.category);
+    final catColor = cat?.color ?? AppColors.gold;
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Row 1: Back + type chip + actions
           Row(
             children: [
               IconButton(
@@ -2455,82 +2455,133 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                   tooltip: 'Members',
                 ),
               ],
-              IconButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Export coming soon')),
-                  );
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'Board options',
+                onSelected: (value) {
+                  switch (value) {
+                    case 'rename':
+                      _showBoardRenameDialog(board);
+                    case 'settings':
+                      _showBoardSettingsDialog(board);
+                    case 'default':
+                      _setAsDefault(board.id);
+                    case 'delete':
+                      _confirmDeleteBoard(board.id);
+                  }
                 },
-                icon: const Icon(Icons.download_outlined),
-                tooltip: 'Export',
+                itemBuilder: (context) {
+                  final isOwner = board.members.any(
+                    (m) => m.isOwner && m.id == ref.read(authProvider).user?.id,
+                  );
+                  return [
+                    const PopupMenuItem(
+                      value: 'rename',
+                      child: ListTile(
+                        leading: Icon(Icons.edit_outlined),
+                        title: Text('Rename'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    if (board.isShared && isOwner)
+                      const PopupMenuItem(
+                        value: 'settings',
+                        child: ListTile(
+                          leading: Icon(Icons.tune_outlined),
+                          title: Text('Board Settings'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    if (!board.isDefault)
+                      const PopupMenuItem(
+                        value: 'default',
+                        child: ListTile(
+                          leading: Icon(Icons.star_outline),
+                          title: Text('Set as Default'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    const PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(
+                        leading: Icon(Icons.delete_outline, color: Colors.red),
+                        title: Text(
+                          'Delete Board',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ];
+                },
               ),
             ],
           ),
-          // Title: full width, wraps freely
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 0, 4),
+            padding: const EdgeInsets.fromLTRB(20, 12, 0, 8),
             child: Text(
               board.title,
-              style: AppTypography.headlineMedium.copyWith(
+              style: AppTypography.headlineLarge.copyWith(
                 color: colorScheme.onSurface,
+                letterSpacing: -0.3,
               ),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          // Progress bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
+            child: Text(
+              [
+                '${board.year}',
+                if (cat != null) cat.label,
+                '${board.gridSize}×${board.gridSize}',
+              ].join('  ·  '),
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textMutedLight,
+                letterSpacing: 1.0,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
           if (board.goalCount > 0)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: board.progressPercent / 100,
-                  minHeight: 3,
-                  backgroundColor: colorScheme.onSurface.withValues(
-                    alpha: 0.08,
-                  ),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    BoardCategory.fromKey(board.category)?.color ??
-                        colorScheme.primary,
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Container(
+                height: 6,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLight,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: (board.progressPercent / 100).clamp(0.0, 1.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: catColor.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
               ),
             ),
-          // Stats + View toggle
           Padding(
-            padding: const EdgeInsets.only(left: 16),
+            padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
             child: Row(
               children: [
                 Expanded(
                   child: Row(
                     children: [
                       Text(
-                        '${board.year}',
+                        '${board.completedCount} of ${board.goalCount} complete',
                         style: AppTypography.bodySmall.copyWith(
                           color: colorScheme.onSurface.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      _dot(colorScheme),
-                      Flexible(
-                        child: Text(
-                          '${board.completedCount}/${board.goalCount} complete',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      _dot(colorScheme),
-                      Text(
-                        '${board.progressPercent}%',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       if (board.isShared && board.members.isNotEmpty) ...[
-                        _dot(colorScheme),
+                        const SizedBox(width: 12),
                         _buildMemberAvatars(board.members, colorScheme),
                       ],
                     ],
@@ -2540,21 +2591,15 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
 
-  Widget _dot(ColorScheme colorScheme) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Container(
-        width: 4,
-        height: 4,
-        decoration: BoxDecoration(
-          color: colorScheme.onSurface.withValues(alpha: 0.3),
-          shape: BoxShape.circle,
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            child: Container(
+              height: 1,
+              color: AppColors.cardBorderLight.withValues(alpha: 0.6),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2801,57 +2846,112 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     );
   }
 
+  static const _dailyQuotes = [
+    'The secret of getting ahead is getting started.',
+    'A goal without a plan is just a wish.',
+    'Small steps every day lead to big changes.',
+    'Progress, not perfection.',
+    'What you do today matters.',
+    'Dream it. Plan it. Do it.',
+    'Your future self will thank you.',
+    'One goal at a time, one day at a time.',
+    'Discipline is choosing what you want most over what you want now.',
+    'The best time to start was yesterday. The next best time is now.',
+    'Focus on the step in front of you, not the whole staircase.',
+    'You don\'t have to be great to start, but you have to start to be great.',
+    'Consistency beats intensity.',
+    'Every accomplishment starts with the decision to try.',
+    'Be stubborn about your goals, flexible about your methods.',
+    'Little by little, a little becomes a lot.',
+    'Today\'s effort is tomorrow\'s result.',
+    'Set the goal. Make a plan. Get to work.',
+    'Success is the sum of small efforts repeated daily.',
+    'What gets measured gets done.',
+    'The only bad goal is no goal at all.',
+    'You are one decision away from a completely different life.',
+    'Push yourself, because no one else is going to do it for you.',
+    'Stay patient and trust the journey.',
+    'Great things never come from comfort zones.',
+    'It always seems impossible until it\'s done.',
+    'Don\'t count the days, make the days count.',
+    'Your limitation—it\'s only your imagination.',
+    'Wake up with determination, go to bed with satisfaction.',
+    'Action is the foundational key to all success.',
+    'The harder you work for something, the greater you\'ll feel when you achieve it.',
+  ];
+
   Widget _buildGridView(Board board) {
-    final colorScheme = Theme.of(context).colorScheme;
     final boardIsEmpty = board.goals.every((g) => g.isEmpty);
+    final inProgressCount = board.goals.where((g) => g.isInProgress).length;
+    final filledCount = board.goals.where((g) => !g.isEmpty).length;
+    final dayOfYear = DateTime.now()
+        .difference(DateTime(DateTime.now().year))
+        .inDays;
+    final quote = _dailyQuotes[dayOfYear % _dailyQuotes.length];
+
     return Column(
+      key: const ValueKey('grid'),
       children: [
-        // Empty board hint banner — dismisses once a goal is added
         if (boardIsEmpty)
           AnimatedContainer(
             duration: const Duration(milliseconds: 300),
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.08),
+              color: AppColors.surfaceLight,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.15),
-              ),
+              border: Border.all(color: AppColors.cardBorderLight),
             ),
             child: Row(
               children: [
                 Icon(
-                  Icons.lightbulb_outline,
-                  size: 16,
-                  color: colorScheme.primary.withValues(alpha: 0.7),
+                  Icons.edit_note_rounded,
+                  size: 18,
+                  color: AppColors.textMutedLight,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Tap a cell to add your first goal · Long-press to stamp complete',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurface.withValues(alpha: 0.6),
+                    'Tap any cell to begin writing your goals',
+                    style: GoogleFonts.playfairDisplay(
+                      fontSize: 13,
+                      fontStyle: FontStyle.italic,
+                      color: AppColors.textSecondaryLight,
                     ),
                   ),
                 ),
               ],
             ),
           ),
+        if (!boardIsEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+            child: Text(
+              '"$quote"',
+              style: GoogleFonts.playfairDisplay(
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+                color: AppColors.textMutedLight,
+                height: 1.4,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         Expanded(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 500),
                 child: Container(
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: colorScheme.surface.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(14),
+                    color: AppColors.surfaceLight.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.1),
+                      color: AppColors.cardBorderLight.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Hero(
@@ -2859,6 +2959,9 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
                     child: GoalGrid(
                       goals: board.goals,
                       gridSize: board.gridSize,
+                      requireVotes:
+                          board.requireVotes && board.members.length >= 2,
+                      voteThreshold: board.voteThreshold,
                       onCellTap: (index) {
                         HapticFeedback.lightImpact();
                         _showGoalDialog(board, index);
@@ -2876,7 +2979,76 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
             ),
           ),
         ),
+        if (!boardIsEmpty)
+          _buildBelowGridSummary(board, inProgressCount, filledCount),
       ],
+    );
+  }
+
+  Widget _buildBelowGridSummary(
+    Board board,
+    int inProgressCount,
+    int filledCount,
+  ) {
+    final emptySlots = board.goalCount - filledCount;
+    final parts = <String>[];
+    if (inProgressCount > 0) {
+      parts.add('$inProgressCount in progress');
+    }
+    if (emptySlots > 0) {
+      parts.add('$emptySlots cells open');
+    }
+    if (board.completedCount > 0 && inProgressCount == 0 && emptySlots == 0) {
+      parts.add('All goals assigned');
+    }
+    final summaryText = parts.isNotEmpty ? parts.join('  ·  ') : '';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+      child: Column(
+        children: [
+          if (summaryText.isNotEmpty)
+            Text(
+              summaryText,
+              style: AppTypography.caption.copyWith(
+                color: AppColors.textMutedLight,
+                letterSpacing: 0.3,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          Consumer(
+            builder: (context, ref, _) {
+              final activityAsync = ref.watch(
+                boardActivityProvider(widget.boardId),
+              );
+              return activityAsync.when(
+                loading: () => const SizedBox.shrink(),
+                error: (_, _) => const SizedBox.shrink(),
+                data: (page) {
+                  if (page.activities.isEmpty) return const SizedBox.shrink();
+                  final latest = page.activities.first;
+                  final who = latest.user?.displayLabel ?? 'Someone';
+                  final action = _activityDescription(latest.actionType, who);
+                  final ago = _timeAgo(latest.createdAt);
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      '$action · $ago',
+                      style: AppTypography.caption.copyWith(
+                        color: AppColors.textMutedLight.withValues(alpha: 0.7),
+                        fontSize: 10,
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -2885,6 +3057,7 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
 
     if (completedGoals.isEmpty) {
       return Center(
+        key: const ValueKey('vision'),
         child: Padding(
           padding: const EdgeInsets.all(40),
           child: Column(
@@ -2917,6 +3090,7 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
     }
 
     return GridView.builder(
+      key: const ValueKey('vision'),
       padding: const EdgeInsets.all(20),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
@@ -2927,12 +3101,17 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
       itemCount: completedGoals.length,
       itemBuilder: (context, index) {
         final goal = completedGoals[index];
-        return _buildVisionCard(goal, colorScheme, index);
+        return _buildVisionCard(board, goal, colorScheme, index);
       },
     );
   }
 
-  Widget _buildVisionCard(Goal goal, ColorScheme colorScheme, int index) {
+  Widget _buildVisionCard(
+    Board board,
+    Goal goal,
+    ColorScheme colorScheme,
+    int index,
+  ) {
     const angles = <double>[-0.04, 0.03, -0.025, 0.045, -0.02, 0.035];
     final angle = angles[index % angles.length];
 
@@ -2965,86 +3144,90 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
           '${months[goal.completedAt!.month - 1]} ${goal.completedAt!.day}';
     }
 
-    return Transform.rotate(
-      angle: angle,
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(3),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.14),
-              blurRadius: 10,
-              offset: const Offset(2, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Container(
-                margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(2),
-                  color: colorScheme.onSurface.withValues(alpha: 0.06),
-                ),
-                child: hasPhoto
-                    ? _buildVisionCardPhoto(boardImageUrl)
-                    : Center(
-                        child: hasIcon
-                            ? Text(
-                                goal.icon!,
-                                style: const TextStyle(fontSize: 48),
-                              )
-                            : Icon(
-                                Icons.check_circle,
-                                size: 48,
-                                color: colorScheme.primary,
-                              ),
-                      ),
+    return GestureDetector(
+      onTap: () => _showGoalDialog(board, goal.position),
+      child: Transform.rotate(
+        angle: angle,
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFCF7),
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF9C8A7A).withValues(alpha: 0.18),
+                blurRadius: 10,
+                offset: const Offset(2, 4),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    caption,
-                    style: AppTypography.labelMedium.copyWith(
-                      color: Colors.black87,
-                      fontStyle: FontStyle.italic,
-                      fontSize: 12,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    color: AppColors.surfaceLight,
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      if (formattedDate.isNotEmpty)
-                        Text(
-                          formattedDate,
-                          style: AppTypography.caption.copyWith(
-                            color: Colors.black38,
-                            fontSize: 10,
-                            letterSpacing: 0.5,
-                          ),
+                  child: hasPhoto
+                      ? _buildVisionCardPhoto(boardImageUrl)
+                      : Center(
+                          child: hasIcon
+                              ? Text(
+                                  goal.icon!,
+                                  style: const TextStyle(fontSize: 40),
+                                )
+                              : Icon(
+                                  Icons.check_circle,
+                                  size: 40,
+                                  color: AppColors.textMutedLight,
+                                ),
                         ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.check_circle,
-                        size: 13,
-                        color: Color(0xFF7CA982),
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      caption,
+                      style: GoogleFonts.playfairDisplay(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        fontStyle: FontStyle.italic,
+                        color: AppColors.textPrimaryLight,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        if (formattedDate.isNotEmpty)
+                          Text(
+                            formattedDate,
+                            style: AppTypography.caption.copyWith(
+                              color: AppColors.textMutedLight,
+                              fontSize: 10,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        const Spacer(),
+                        const Icon(
+                          Icons.check_circle,
+                          size: 13,
+                          color: Color(0xFF7CA982),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3065,6 +3248,194 @@ class _BoardScreenState extends ConsumerState<BoardScreen> {
       errorWidget: (_, _, _) => Container(
         color: Colors.grey.shade200,
         child: const Icon(Icons.broken_image_outlined, size: 32),
+      ),
+    );
+  }
+
+  void _showBoardRenameDialog(Board board) {
+    final controller = TextEditingController(text: board.title);
+    String? errorText;
+    showStyledBottomSheet(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => StyledBottomSheetContent(
+          title: 'Rename Board',
+          showClose: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              StyledTextField(
+                controller: controller,
+                autofocus: true,
+                labelText: 'Board Name',
+                prefixIcon: Icons.edit_outlined,
+                onChanged: (_) {
+                  if (errorText != null) {
+                    setModalState(() => errorText = null);
+                  }
+                },
+              ),
+              if (errorText != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      errorText!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 20),
+              GradientButton(
+                label: 'Rename',
+                onPressed: () async {
+                  final newTitle = controller.text.trim();
+                  if (newTitle.isEmpty) {
+                    setModalState(() => errorText = 'Name cannot be empty');
+                    return;
+                  }
+                  Navigator.pop(ctx);
+                  await ref
+                      .read(boardActionsProvider)
+                      .renameBoard(board.id, newTitle);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  void _showBoardSettingsDialog(Board board) {
+    var requireVotes = board.requireVotes;
+    var voteThreshold = board.voteThreshold;
+    final memberCount = board.members.length;
+
+    showStyledBottomSheet(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => StyledBottomSheetContent(
+          title: 'Board Settings',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (memberCount < 2)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Add more members to enable voting',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: 0.5),
+                    ),
+                  ),
+                )
+              else ...[
+                SwitchListTile(
+                  title: const Text('Require votes to complete goals'),
+                  subtitle: const Text(
+                    'Members must approve before a goal can be marked complete',
+                  ),
+                  value: requireVotes,
+                  onChanged: (val) => setModalState(() => requireVotes = val),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                if (requireVotes) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Text('Approvals needed: '),
+                      Text(
+                        '$voteThreshold',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: voteThreshold.toDouble(),
+                    min: 1,
+                    max: memberCount.clamp(2, 10).toDouble(),
+                    divisions: (memberCount.clamp(2, 10) - 1).toInt(),
+                    label: '$voteThreshold',
+                    onChanged: (val) =>
+                        setModalState(() => voteThreshold = val.round()),
+                  ),
+                ],
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      await ref
+                          .read(boardActionsProvider)
+                          .updateBoardVoteSettings(
+                            board.id,
+                            requireVotes,
+                            voteThreshold,
+                          );
+                    } catch (_) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Failed to update settings'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _setAsDefault(String boardId) async {
+    await ref.read(boardActionsProvider).setDefaultBoard(boardId);
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Set as default board')));
+    }
+  }
+
+  void _confirmDeleteBoard(String boardId) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Board?'),
+        content: const Text(
+          'This action cannot be undone. All goals will be deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await ref.read(boardActionsProvider).deleteBoard(boardId);
+              if (mounted) context.go('/');
+            },
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }
@@ -3236,7 +3607,6 @@ class _CommentsSectionState extends ConsumerState<_CommentsSection> {
           ],
         ),
         const SizedBox(height: 12),
-        // Input row
         Row(
           children: [
             Expanded(
@@ -3261,7 +3631,6 @@ class _CommentsSectionState extends ConsumerState<_CommentsSection> {
           ],
         ),
         const SizedBox(height: 12),
-        // Comments list
         commentsAsync.when(
           data: (comments) {
             if (comments.isEmpty) {
@@ -3380,7 +3749,354 @@ class _CommentsSectionState extends ConsumerState<_CommentsSection> {
   }
 }
 
-// ── Mood color helpers ────────────────────────────────────────────────────────
+class _PerspectivesSection extends ConsumerStatefulWidget {
+  final String goalId;
+
+  const _PerspectivesSection({required this.goalId});
+
+  @override
+  ConsumerState<_PerspectivesSection> createState() =>
+      _PerspectivesSectionState();
+}
+
+class _PerspectivesSectionState extends ConsumerState<_PerspectivesSection> {
+  final _controller = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _formatTime(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${dt.month}/${dt.day}';
+  }
+
+  Future<void> _submit() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await ref.read(boardsApiProvider).upsertPerspective(widget.goalId, text);
+      ref.invalidate(goalPerspectivesProvider(widget.goalId));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to save perspective')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perspectivesAsync =
+        ref.watch(goalPerspectivesProvider(widget.goalId));
+    final colorScheme = Theme.of(context).colorScheme;
+    final currentUserId = ref.watch(authProvider).user?.id;
+
+    // Pre-fill own perspective text when data loads
+    perspectivesAsync.whenData((list) {
+      final mine = list.where((p) => p.userId == currentUserId).firstOrNull;
+      if (mine != null && _controller.text.isEmpty) {
+        _controller.text = mine.text;
+      }
+    });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.groups_outlined, size: 16, color: colorScheme.primary),
+            const SizedBox(width: 6),
+            Text(
+              'Perspectives',
+              style: AppTypography.bodyMedium.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colorScheme.primary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Others' perspectives
+        perspectivesAsync.when(
+          data: (perspectives) {
+            final others =
+                perspectives.where((p) => p.userId != currentUserId).toList();
+            if (others.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'No perspectives yet. Share yours below!',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: colorScheme.onSurface.withValues(alpha: 0.5),
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              );
+            }
+            return Column(
+              children: others.map((p) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      UserAvatar(
+                        initials: p.user?.initials ?? '?',
+                        imageUrl: p.user?.avatarUrl,
+                        radius: 14,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    p.user?.displayLabel ?? 'Unknown',
+                                    style: AppTypography.bodySmall.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    _formatTime(p.createdAt),
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: colorScheme.onSurface
+                                          .withValues(alpha: 0.5),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(p.text, style: AppTypography.bodySmall),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+            );
+          },
+          loading: () => const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+          error: (_, _) => Text(
+            'Failed to load perspectives',
+            style: AppTypography.bodySmall.copyWith(color: colorScheme.error),
+          ),
+        ),
+
+        const SizedBox(height: 8),
+        Text(
+          'YOUR PERSPECTIVE',
+          style: AppTypography.labelSmall.copyWith(
+            letterSpacing: 1.5,
+            fontWeight: FontWeight.w700,
+            color: colorScheme.onSurface.withValues(alpha: 0.4),
+          ),
+        ),
+        const SizedBox(height: 8),
+        StyledTextField(
+          controller: _controller,
+          maxLines: 3,
+          hintText: 'What are your thoughts on this goal?',
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _isSubmitting ? null : _submit,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: colorScheme.primary,
+              foregroundColor: colorScheme.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('Share Perspective'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ApprovalsSection extends ConsumerWidget {
+  final String goalId;
+  final String boardId;
+  final int voteThreshold;
+  final bool isCompleted;
+
+  const _ApprovalsSection({
+    required this.goalId,
+    required this.boardId,
+    required this.voteThreshold,
+    required this.isCompleted,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final votesAsync = ref.watch(goalVotesProvider(goalId));
+    final colorScheme = Theme.of(context).colorScheme;
+    final currentUserId = ref.watch(authProvider).user?.id ?? '';
+
+    return votesAsync.when(
+      data: (votes) {
+        final voteCount = votes.length;
+        final userVoted = votes.any((v) => v.userId == currentUserId);
+        final met = voteCount >= voteThreshold;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    met ? Icons.how_to_vote : Icons.how_to_vote_outlined,
+                    size: 14,
+                    color: met
+                        ? colorScheme.primary
+                        : colorScheme.onSurface.withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$voteCount of $voteThreshold approval${voteThreshold == 1 ? '' : 's'}',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: met
+                          ? colorScheme.primary
+                          : colorScheme.onSurface.withValues(alpha: 0.6),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (met) ...[
+                    const SizedBox(width: 6),
+                    Icon(
+                      Icons.check_circle,
+                      size: 14,
+                      color: colorScheme.primary,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (votes.isNotEmpty)
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: votes.map((v) {
+                  final name = v.user != null && v.user!.displayName.isNotEmpty
+                      ? v.user!.displayName
+                      : (v.user?.name ?? 'User');
+                  return Chip(
+                    avatar: CircleAvatar(
+                      radius: 10,
+                      backgroundColor: colorScheme.primaryContainer,
+                      child: Text(
+                        name.isNotEmpty ? name[0].toUpperCase() : '?',
+                        style: TextStyle(
+                          fontSize: 9,
+                          color: colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    label: Text(name, style: const TextStyle(fontSize: 12)),
+                    padding: EdgeInsets.zero,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  );
+                }).toList(),
+              ),
+            const SizedBox(height: 10),
+            if (!isCompleted)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      await ref
+                          .read(boardActionsProvider)
+                          .toggleVote(goalId, boardId);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Failed to update vote'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  icon: Icon(
+                    userVoted ? Icons.thumb_up : Icons.thumb_up_outlined,
+                    size: 16,
+                  ),
+                  label: Text(userVoted ? 'Unapprove' : 'Approve'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: userVoted
+                        ? colorScheme.primary
+                        : colorScheme.onSurface.withValues(alpha: 0.7),
+                    side: BorderSide(
+                      color: userVoted
+                          ? colorScheme.primary
+                          : colorScheme.onSurface.withValues(alpha: 0.2),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+      loading: () => const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+      error: (_, _) => const SizedBox.shrink(),
+    );
+  }
+}
 
 const _moodColors = {
   'sage': Color(0xFF7CA982),

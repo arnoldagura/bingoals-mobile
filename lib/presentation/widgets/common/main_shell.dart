@@ -1,29 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/typography.dart';
-import '../../../data/providers/notifications_provider.dart';
 
-class MainShell extends ConsumerWidget {
+
+class MainShell extends StatelessWidget {
   final Widget child;
 
   const MainShell({super.key, required this.child});
 
   static int _locationToIndex(String location) {
     if (location.startsWith('/vision-board')) return 1;
-    if (location.startsWith('/notifications')) return 2;
+    if (location.startsWith('/journal')) return 2;
     if (location.startsWith('/settings')) return 3;
     return 0;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
     final currentIndex = _locationToIndex(location);
     final colorScheme = Theme.of(context).colorScheme;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
-    final unreadCount = ref.watch(unreadCountProvider);
 
     return Column(
       children: [
@@ -58,12 +57,11 @@ class MainShell extends ConsumerWidget {
                       onTap: () => context.go('/vision-board'),
                     ),
                     _NavItem(
-                      icon: Icons.notifications_outlined,
-                      activeIcon: Icons.notifications,
-                      label: 'Activity',
+                      icon: Icons.favorite_outline,
+                      activeIcon: Icons.favorite,
+                      label: 'Journal',
                       isActive: currentIndex == 2,
-                      badgeCount: unreadCount,
-                      onTap: () => context.go('/notifications'),
+                      onTap: () => context.go('/journal'),
                     ),
                     _NavItem(
                       icon: Icons.person_outline,
@@ -88,7 +86,6 @@ class _NavItem extends StatelessWidget {
   final IconData activeIcon;
   final String label;
   final bool isActive;
-  final int badgeCount;
   final VoidCallback onTap;
 
   const _NavItem({
@@ -97,7 +94,6 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.onTap,
-    this.badgeCount = 0,
   });
 
   @override
@@ -122,14 +118,10 @@ class _NavItem extends StatelessWidget {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Badge(
-                isLabelVisible: badgeCount > 0,
-                label: Text('$badgeCount'),
-                child: Icon(
-                  isActive ? activeIcon : icon,
-                  size: 22,
-                  color: isActive ? activeColor : inactiveColor,
-                ),
+              child: Icon(
+                isActive ? activeIcon : icon,
+                size: 22,
+                color: isActive ? activeColor : inactiveColor,
               ),
             ),
             const SizedBox(height: 2),

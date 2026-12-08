@@ -83,11 +83,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       physics: const NeverScrollableScrollPhysics(),
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 10,
-                        crossAxisSpacing: 10,
-                        childAspectRatio: 1.6,
-                      ),
+                            crossAxisCount: 2,
+                            mainAxisSpacing: 10,
+                            crossAxisSpacing: 10,
+                            childAspectRatio: 1.6,
+                          ),
                       itemCount: BoardPreset.all.length,
                       itemBuilder: (_, i) {
                         final preset = BoardPreset.all[i];
@@ -111,8 +111,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Icon(
                                   preset.icon,
@@ -120,13 +119,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                   size: 22,
                                 ),
                                 Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       preset.label,
-                                      style:
-                                          AppTypography.labelMedium.copyWith(
+                                      style: AppTypography.labelMedium.copyWith(
                                         color: cs.onSurface,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -134,8 +131,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                     Text(
                                       '${preset.gridSize}×${preset.gridSize} · ${preset.boardType == 'shared' ? 'Shared' : 'Personal'}',
                                       style: AppTypography.caption.copyWith(
-                                        color: cs.onSurface
-                                            .withValues(alpha: 0.4),
+                                        color: cs.onSurface.withValues(
+                                          alpha: 0.4,
+                                        ),
                                         fontSize: 10,
                                       ),
                                     ),
@@ -204,7 +202,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Back + title row
                   Row(
                     children: [
                       GestureDetector(
@@ -270,8 +267,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       final isSelected = _selectedCategory == cat.key;
                       return GestureDetector(
                         onTap: () => setDialogState(
-                          () => _selectedCategory =
-                              isSelected ? null : cat.key,
+                          () => _selectedCategory = isSelected ? null : cat.key,
                         ),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 150),
@@ -323,22 +319,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                   // ── Grid size ──
                   _sectionLabel(cs, 'Grid size'),
                   Row(
-                    children: [3, 5, 7].map((size) {
+                    children: [3, 4, 5, 7].map((size) {
                       final isSelected = _selectedGridSize == size;
                       final dotColor = isSelected
                           ? cs.onPrimary.withValues(alpha: 0.8)
                           : cs.onSurface.withValues(alpha: 0.18);
                       return Expanded(
                         child: Padding(
-                          padding:
-                              EdgeInsets.only(right: size == 7 ? 0 : 8),
+                          padding: EdgeInsets.only(right: size == 7 ? 0 : 8),
                           child: GestureDetector(
-                            onTap: () => setDialogState(
-                                () => _selectedGridSize = size),
+                            onTap: () =>
+                                setDialogState(() => _selectedGridSize = size),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 150),
-                              padding: const EdgeInsets.symmetric(
-                                  vertical: 14),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? cs.primary
@@ -347,8 +341,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                 border: Border.all(
                                   color: isSelected
                                       ? cs.primary
-                                      : cs.onSurface
-                                          .withValues(alpha: 0.12),
+                                      : cs.onSurface.withValues(alpha: 0.12),
                                 ),
                               ),
                               child: Column(
@@ -360,8 +353,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                   const SizedBox(height: 8),
                                   Text(
                                     '$size×$size',
-                                    style:
-                                        AppTypography.labelLarge.copyWith(
+                                    style: AppTypography.labelLarge.copyWith(
                                       color: isSelected
                                           ? cs.onPrimary
                                           : cs.onSurface,
@@ -374,10 +366,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                     '${size * size} goals',
                                     style: AppTypography.caption.copyWith(
                                       color: isSelected
-                                          ? cs.onPrimary
-                                              .withValues(alpha: 0.6)
-                                          : cs.onSurface
-                                              .withValues(alpha: 0.45),
+                                          ? cs.onPrimary.withValues(alpha: 0.6)
+                                          : cs.onSurface.withValues(
+                                              alpha: 0.45,
+                                            ),
                                       fontSize: 10,
                                     ),
                                   ),
@@ -401,8 +393,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           label: 'Personal',
                           subtitle: 'Just for you',
                           isSelected: _boardType == 'personal',
-                          onTap: () => setDialogState(
-                              () => _boardType = 'personal'),
+                          onTap: () =>
+                              setDialogState(() => _boardType = 'personal'),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -412,8 +404,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           label: 'Shared',
                           subtitle: 'Invite others',
                           isSelected: _boardType == 'shared',
-                          onTap: () => setDialogState(
-                              () => _boardType = 'shared'),
+                          onTap: () =>
+                              setDialogState(() => _boardType = 'shared'),
                         ),
                       ),
                     ],
@@ -428,7 +420,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         _sectionLabel(cs, 'Max members'),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: cs.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
@@ -462,8 +456,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       final title = _newBoardController.text.trim();
                       if (title.isEmpty) {
                         setDialogState(
-                          () => _nameErrorText =
-                              'Board Name cannot be empty',
+                          () => _nameErrorText = 'Board Name cannot be empty',
                         );
                       } else {
                         _createBoard();
@@ -630,6 +623,87 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     );
   }
 
+  void _showBoardSettingsDialog(String boardId) {
+    // Read current board settings from cache (if loaded), default otherwise
+    final boardAsync = ref.read(boardDetailProvider(boardId));
+    final board = boardAsync.valueOrNull;
+
+    var requireVotes = board?.requireVotes ?? false;
+    var voteThreshold = board?.voteThreshold ?? 3;
+    final maxMembers = board?.maxMembers ?? 5;
+
+    showStyledBottomSheet(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => StyledBottomSheetContent(
+          title: 'Board Settings',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: const Text('Require votes to complete goals'),
+                subtitle: const Text(
+                  'Members must approve a goal before it can be stamped complete',
+                ),
+                value: requireVotes,
+                onChanged: (val) => setModalState(() => requireVotes = val),
+                contentPadding: EdgeInsets.zero,
+              ),
+              if (requireVotes) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Text('Approvals needed: '),
+                    Text(
+                      '$voteThreshold',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: voteThreshold.toDouble(),
+                  min: 1,
+                  max: maxMembers.toDouble().clamp(2, 10),
+                  divisions: (maxMembers.clamp(2, 10) - 1).toInt(),
+                  label: '$voteThreshold',
+                  onChanged: (val) =>
+                      setModalState(() => voteThreshold = val.round()),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    try {
+                      await ref
+                          .read(boardActionsProvider)
+                          .updateBoardVoteSettings(
+                            boardId,
+                            requireVotes,
+                            voteThreshold,
+                          );
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Failed to update settings'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _confirmDelete(String boardId) {
     showDialog(
       context: context,
@@ -666,9 +740,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
     final colorScheme = theme.colorScheme;
 
     final now = DateTime.now();
-    final dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    final monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final dateLabel = '${dayNames[now.weekday - 1].toUpperCase()}, ${monthNames[now.month - 1].toUpperCase()} ${now.day}';
+    final dayNames = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    final monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final dateLabel =
+        '${dayNames[now.weekday - 1].toUpperCase()}, ${monthNames[now.month - 1].toUpperCase()} ${now.day}';
 
     return GradientMeshScaffold(
       floatingActionButton: FloatingActionButton(
@@ -679,13 +775,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         child: const Icon(Icons.add, size: 28),
       ),
       body: SafeArea(
+        bottom: false,
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
                       child: Column(
@@ -694,7 +791,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                           Text(
                             dateLabel,
                             style: AppTypography.caption.copyWith(
-                              color: colorScheme.onSurface.withValues(alpha: 0.45),
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.45,
+                              ),
                               fontSize: 11,
                               letterSpacing: 1.2,
                               fontWeight: FontWeight.w600,
@@ -710,6 +809,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                         ],
                       ),
                     ),
+                    OutlinedButton.icon(
+                      onPressed: _showJoinBoardDialog,
+                      icon: const Icon(Icons.group_add, size: 18),
+                      label: const Text('Join'),
+                    ),
+                    const SizedBox(width: 4),
                     IconButton(
                       icon: Badge(
                         isLabelVisible: ref.watch(unreadCountProvider) > 0,
@@ -721,34 +826,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                       ),
                       onPressed: () => context.push('/notifications'),
                     ),
-                    UserAvatar(
-                      imageUrl: authState.user?.avatarUrl,
-                      initials: authState.user?.initials ?? '?',
-                      radius: 20,
-                      onTap: () => context.go('/settings'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Your Boards',
-                      style: AppTypography.headlineSmall.copyWith(
-                        color: colorScheme.onSurface,
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _showJoinBoardDialog,
-                      icon: const Icon(Icons.group_add, size: 18),
-                      label: const Text('Join'),
-                    ),
+                    // UserAvatar(
+                    //   imageUrl: authState.user?.avatarUrl,
+                    //   initials: authState.user?.initials ?? '?',
+                    //   radius: 20,
+                    //   onTap: () => context.go('/settings'),
+                    // ),
                   ],
                 ),
               ),
@@ -789,7 +872,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
               ),
             ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            const SliverToBoxAdapter(child: SizedBox(height: 14)),
 
             boardsAsync.when(
               loading: () => const SliverToBoxAdapter(
@@ -869,6 +952,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
                                     .read(boardActionsProvider)
                                     .setDefaultBoard(board.id);
                               },
+                              onBoardSettings: board.isShared
+                                  ? () => _showBoardSettingsDialog(board.id)
+                                  : null,
                             ),
                           );
                         }, childCount: filtered.length),

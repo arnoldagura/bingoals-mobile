@@ -29,3 +29,17 @@ final goalCommentsProvider =
   final api = ref.watch(boardsApiProvider);
   return api.getComments(goalId);
 });
+
+/// Approval votes for a specific goal
+final goalVotesProvider =
+    FutureProvider.autoDispose.family<List<Vote>, String>((ref, goalId) async {
+  final api = ref.watch(boardsApiProvider);
+  return api.getVotes(goalId);
+});
+
+/// Shared member perspectives for a specific goal
+final goalPerspectivesProvider =
+    FutureProvider.family<List<SharedReflection>, String>((ref, goalId) async {
+  final api = ref.watch(boardsApiProvider);
+  return api.getPerspectives(goalId);
+});

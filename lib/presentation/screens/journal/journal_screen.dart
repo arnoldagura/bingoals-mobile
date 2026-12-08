@@ -60,8 +60,6 @@ class JournalScreen extends ConsumerWidget {
   }
 }
 
-// ─── Header ─────────────────────────────────────────────────────────────────
-
 class _Header extends StatelessWidget {
   final ColorScheme cs;
   const _Header({required this.cs});
@@ -91,8 +89,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-// ─── Timeline ────────────────────────────────────────────────────────────────
-
 class _Timeline extends StatelessWidget {
   final List<JournalEntry> entries;
   final ColorScheme cs;
@@ -101,13 +97,12 @@ class _Timeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Group entries by calendar date.
     final groups = <String, List<JournalEntry>>{};
     for (final e in entries) {
       final key = DateFormat('yyyy-MM-dd').format(e.timestamp.toLocal());
       groups.putIfAbsent(key, () => []).add(e);
     }
-    final dateKeys = groups.keys.toList(); // already sorted newest-first
+    final dateKeys = groups.keys.toList();
 
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
@@ -127,8 +122,6 @@ class _Timeline extends StatelessWidget {
     );
   }
 }
-
-// ─── Date label ──────────────────────────────────────────────────────────────
 
 class _DateLabel extends StatelessWidget {
   final DateTime date;
@@ -166,8 +159,6 @@ class _DateLabel extends StatelessWidget {
     );
   }
 }
-
-// ─── Entry card ──────────────────────────────────────────────────────────────
 
 class _EntryCard extends StatelessWidget {
   final JournalEntry entry;
@@ -226,7 +217,6 @@ class _EntryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Type badge row
             Row(
               children: [
                 Container(
@@ -258,7 +248,6 @@ class _EntryCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            // Goal title
             Text(
               entry.goalTitle.isNotEmpty ? entry.goalTitle : entry.boardTitle,
               style: AppTypography.headlineSmall.copyWith(
@@ -267,7 +256,6 @@ class _EntryCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            // Board label
             if (entry.boardTitle.isNotEmpty && entry.goalTitle.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
@@ -278,7 +266,6 @@ class _EntryCard extends StatelessWidget {
                 ),
               ),
             ],
-            // Content (reflection text or milestone title)
             if (entry.content.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
@@ -301,7 +288,6 @@ class _EntryCard extends StatelessWidget {
                 ),
               ),
             ],
-            // Image
             if (entry.imageUrl != null && entry.imageUrl!.isNotEmpty) ...[
               const SizedBox(height: 10),
               ClipRRect(
@@ -315,7 +301,6 @@ class _EntryCard extends StatelessWidget {
                 ),
               ),
             ],
-            // Navigate to board button
             if (entry.boardId.isNotEmpty) ...[
               const SizedBox(height: 10),
               GestureDetector(
@@ -346,8 +331,6 @@ class _EntryCard extends StatelessWidget {
     );
   }
 }
-
-// ─── Empty state ─────────────────────────────────────────────────────────────
 
 class _EmptyState extends StatelessWidget {
   final ColorScheme cs;

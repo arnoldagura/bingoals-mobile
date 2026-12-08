@@ -9,3 +9,5 @@ export 'reaction.dart';
 export 'comment.dart';
 export 'app_notification.dart';
 export 'gallery_item.dart';
+export 'vote.dart';
+export 'shared_reflection.dart';

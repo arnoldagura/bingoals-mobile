@@ -70,6 +70,13 @@ class ApiConstants {
   static String deleteComment(String goalId, String commentId) =>
       '/api/goals/$goalId/comments/$commentId';
 
+  // Goal votes
+  static String goalVotes(String goalId) => '/api/goals/$goalId/votes';
+
+  // Goal perspectives (shared reflections)
+  static String goalPerspectives(String goalId) =>
+      '/api/goals/$goalId/perspectives';
+
   // Notifications
   static const String notifications = '/api/notifications';
   static String markNotificationRead(String id) =>
