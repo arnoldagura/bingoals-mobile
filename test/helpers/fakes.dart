@@ -11,6 +11,7 @@ Board makeBoard({
   bool completed = false,
   List<MiniGoal> steps = const [],
   bool requireVotes = false,
+  int voteThreshold = 2,
 }) {
   final now = DateTime(2026);
   return Board(
@@ -22,7 +23,7 @@ Board makeBoard({
     updatedAt: now,
     boardType: requireVotes ? 'shared' : 'personal',
     requireVotes: requireVotes,
-    voteThreshold: 2,
+    voteThreshold: voteThreshold,
     members: [
       const MemberInfo(id: 'u1', name: 'Ana', role: 'owner'),
       if (requireVotes) const MemberInfo(id: 'u2', name: 'Ben'),

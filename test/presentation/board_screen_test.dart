@@ -187,6 +187,21 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('never asks for more approvals than there are members', (
+    tester,
+  ) async {
+    // Set to 3 approvals, then a member left: 2 remain and 1 has approved.
+    api.server = makeBoard(requireVotes: true, voteThreshold: 3);
+    await open(tester);
+    await tester.tap(find.text('Run a 5K'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.textContaining('Needs 1 more approval'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('empty squares are as big as filled ones', (tester) async {
     await open(tester);
     final cells = find.byType(GoalCell);

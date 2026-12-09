@@ -26,7 +26,7 @@ class GoalApprovals extends ConsumerWidget {
 
     return GoalSection(
       title: 'Approvals',
-      trailing: Text('${goal.voteCount} of ${board.voteThreshold}'),
+      trailing: Text('${goal.voteCount} of ${board.approvalsRequired}'),
       children: [
         if (names.isNotEmpty)
           Padding(

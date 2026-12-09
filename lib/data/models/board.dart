@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'goal.dart';
 
 /// Lightweight member info included in board responses
@@ -95,10 +97,14 @@ class Board {
   int get completedCount =>
       goals.where((g) => !g.isEmpty && g.isCompleted).length;
 
-  /// Approvals [goal] still needs before it can be completed.
-  int approvalsNeeded(Goal goal) => requireVotes && members.length > 1
-      ? (voteThreshold - goal.voteCount).clamp(0, voteThreshold)
+  /// Approvals every goal needs: never more than there are members, as some
+  /// may have left since the number was chosen. The server uses the same rule.
+  int get approvalsRequired => requireVotes && members.length > 1
+      ? min(voteThreshold, members.length)
       : 0;
+
+  /// Approvals [goal] still needs before it can be completed.
+  int approvalsNeeded(Goal goal) => max(0, approvalsRequired - goal.voteCount);
 
   int get progressPercent =>
       goalCount > 0 ? ((completedCount / goalCount) * 100).round() : 0;
