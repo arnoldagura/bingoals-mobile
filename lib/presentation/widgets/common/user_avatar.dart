@@ -46,6 +46,12 @@ class UserAvatar extends StatelessWidget {
       );
     }
 
+    avatar = Semantics(
+      label: 'User avatar for $initials',
+      image: imageUrl != null && imageUrl!.isNotEmpty,
+      child: avatar,
+    );
+
     if (onTap != null) {
       return GestureDetector(onTap: onTap, child: avatar);
     }

@@ -2,12 +2,13 @@
 class ApiConstants {
   ApiConstants._();
 
-  // Base URL - change this to your deployed API URL
-  // For iOS simulator: use localhost
-  // For Android emulator: use 10.0.2.2 instead of localhost
-  // Remote: 'https://bingoal-api.onrender.com'
-  // Local:  'http://localhost:8080'
-  static const String baseUrl = 'https://bingoal-api.onrender.com';
+  /// Point the app at another server with
+  /// `--dart-define=API_BASE_URL=http://localhost:8080`
+  /// (use 10.0.2.2 instead of localhost on the Android emulator).
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://bingoal-api.onrender.com',
+  );
 
   /// WebSocket base URL (derived from baseUrl)
   static String get wsBaseUrl {
@@ -69,6 +70,13 @@ class ApiConstants {
   static String goalComments(String goalId) => '/api/goals/$goalId/comments';
   static String deleteComment(String goalId, String commentId) =>
       '/api/goals/$goalId/comments/$commentId';
+
+  // Goal votes
+  static String goalVotes(String goalId) => '/api/goals/$goalId/votes';
+
+  // Goal perspectives (shared reflections)
+  static String goalPerspectives(String goalId) =>
+      '/api/goals/$goalId/perspectives';
 
   // Notifications
   static const String notifications = '/api/notifications';

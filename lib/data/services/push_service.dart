@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
@@ -11,24 +12,31 @@ class PushService {
   static final instance = PushService._();
 
   final _log = Logger(printer: PrettyPrinter(methodCount: 0));
-  final _messaging = FirebaseMessaging.instance;
   final _localNotifications = FlutterLocalNotificationsPlugin();
 
   String? _fcmToken;
   String? get fcmToken => _fcmToken;
 
-  /// Called once from main(). Requests permission, grabs token,
-  /// and sets up foreground display.
-  Future<void> init() async {
+  Future<void>? _ready;
+
+  /// Connects to Firebase, asks for permission and gets the device token.
+  /// Runs once; later calls wait for the same result. Called after sign-in so
+  /// the permission prompt never holds up the first screen.
+  Future<void> init() => _ready ??= _init();
+
+  Future<void> _init() async {
+    await Firebase.initializeApp();
+    final messaging = FirebaseMessaging.instance;
+
     // Request permission (iOS prompts user, Android auto-grants)
-    await _messaging.requestPermission();
+    await messaging.requestPermission();
 
     // Get current token
-    _fcmToken = await _messaging.getToken();
-    _log.i('FCM token: $_fcmToken');
+    _fcmToken = await messaging.getToken();
+    _log.i('FCM token obtained (${_fcmToken != null ? "success" : "null"})');
 
     // Listen for token refresh
-    _messaging.onTokenRefresh.listen((token) {
+    messaging.onTokenRefresh.listen((token) {
       _fcmToken = token;
       _onTokenRefresh?.call(token);
     });

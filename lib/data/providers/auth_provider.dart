@@ -11,10 +11,9 @@ import '../../core/constants/api_constants.dart';
 import '../api/api_client.dart';
 import '../api/auth_api.dart';
 import '../api/notifications_api.dart';
+import '../cache/local_cache.dart';
 import '../models/user.dart';
 import '../services/push_service.dart';
-import 'boards_provider.dart';
-import '../../presentation/screens/onboarding/onboarding_screen.dart';
 
 class AuthState {
   final User? user;
@@ -25,7 +24,7 @@ class AuthState {
   const AuthState({
     this.user,
     this.isLoading = false,
-    this.isInitializing = true,
+    this.isInitializing = false,
     this.error,
   });
 
@@ -45,7 +44,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final Ref _ref;
   StreamSubscription? _googleAuthSub;
 
-  AuthNotifier(this._ref) : super(const AuthState()) {
+  AuthNotifier(this._ref) : super(const AuthState(isInitializing: true)) {
     if (kIsWeb) _setupWebGoogleSignIn();
   }
 
@@ -85,7 +84,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final token = await storage.read(key: ApiConstants.tokenKey);
     if (token == null) {
       // No token — definitively not logged in, done initializing
-      state = const AuthState(isInitializing: false);
+      state = const AuthState();
       return;
     }
 
@@ -96,14 +95,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
       try {
         final user = User.fromJson(
             jsonDecode(cachedUserJson) as Map<String, dynamic>);
-        state = AuthState(user: user, isInitializing: false);
+        state = AuthState(user: user);
       } catch (_) {
         // Corrupt cache — treat as not logged in, done initializing
-        state = const AuthState(isInitializing: false);
+        state = const AuthState();
       }
     } else {
       // Token but no cached user — done initializing, verify in background
-      state = const AuthState(isInitializing: false, isLoading: true);
+      state = const AuthState(isLoading: true);
     }
 
     // Verify session in background — only log out on an explicit 401.
@@ -114,14 +113,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         key: ApiConstants.userKey,
         value: jsonEncode(user.toJson()),
       );
-      state = AuthState(user: user, isInitializing: false);
+      state = AuthState(user: user);
       _registerDeviceToken();
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
         // Token explicitly rejected — clear everything.
-        await storage.delete(key: ApiConstants.tokenKey);
-        await storage.delete(key: ApiConstants.userKey);
-        state = const AuthState(isInitializing: false);
+        state = const AuthState();
+        await _clearSession();
       }
       // Network errors / timeouts / server sleeping → keep the cached user.
     } catch (_) {
@@ -243,12 +241,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (_) {
       // Firebase may not be initialized — safe to ignore.
     }
+    // Sign out first so nothing still loading can be saved again afterwards.
+    state = const AuthState();
+    await _clearSession();
+  }
+
+  Future<void> _clearSession() async {
     final storage = _ref.read(secureStorageProvider);
     await storage.delete(key: ApiConstants.tokenKey);
     await storage.delete(key: ApiConstants.userKey);
-    _ref.invalidate(boardSummariesProvider);
-    _ref.invalidate(onboardingCompletedProvider);
-    state = const AuthState();
+    await _ref.read(localCacheProvider).clearBoards();
   }
 
   Future<void> _saveTokenAndSetUser(String token, User user) async {
@@ -265,16 +267,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Sends FCM token to backend so push notifications reach this device.
   Future<void> _registerDeviceToken() async {
     try {
-      final fcmToken = PushService.instance.fcmToken;
-      if (fcmToken == null) return;
+      await PushService.instance.init();
+      if (!mounted || !state.isLoggedIn) return;
       final api = _ref.read(notificationsApiProvider);
-      await api.registerDeviceToken(fcmToken);
       // Re-register if token refreshes while logged in
-      PushService.instance.setTokenRefreshCallback((newToken) {
-        _ref.read(notificationsApiProvider).registerDeviceToken(newToken);
-      });
-    } catch (_) {
-      // Push registration is best-effort — don't block auth
+      PushService.instance.setTokenRefreshCallback(api.registerDeviceToken);
+      final fcmToken = PushService.instance.fcmToken;
+      if (fcmToken != null) await api.registerDeviceToken(fcmToken);
+    } catch (e) {
+      // Push is optional: Firebase may not be configured, or be offline.
+      debugPrint('Push notifications unavailable: $e');
     }
   }
 

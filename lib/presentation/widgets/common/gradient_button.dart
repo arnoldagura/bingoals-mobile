@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/typography.dart';
 
 class GradientButton extends StatefulWidget {
   final String label;
@@ -58,13 +59,17 @@ class _GradientButtonState extends State<GradientButton>
         .withLightness((hsl.lightness - 0.1).clamp(0.0, 1.0))
         .toColor();
 
-    return AnimatedBuilder(
-      animation: _scaleAnimation,
-      builder: (context, child) => Transform.scale(
-        scale: _scaleAnimation.value,
-        child: child,
-      ),
-      child: GestureDetector(
+    return Semantics(
+      label: widget.label,
+      button: true,
+      enabled: _isEnabled,
+      child: AnimatedBuilder(
+        animation: _scaleAnimation,
+        builder: (context, child) => Transform.scale(
+          scale: _scaleAnimation.value,
+          child: child,
+        ),
+        child: GestureDetector(
         onTapDown: _isEnabled ? (_) => _scaleController.forward() : null,
         onTapUp: _isEnabled
             ? (_) {
@@ -123,12 +128,9 @@ class _GradientButtonState extends State<GradientButton>
                         ],
                         Text(
                           widget.label,
-                          style: TextStyle(
-                            fontFamily: 'DM Sans',
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
+                          style: AppTypography.button.copyWith(
                             color: colorScheme.onPrimary,
-                            letterSpacing: 0.3,
+                            fontSize: 15,
                           ),
                         ),
                       ],
@@ -137,6 +139,7 @@ class _GradientButtonState extends State<GradientButton>
           ),
         ),
       ),
+    ),
     );
   }
 }

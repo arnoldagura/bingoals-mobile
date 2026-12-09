@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'goal.dart';
 
 /// Lightweight member info included in board responses
@@ -30,6 +32,14 @@ class MemberInfo {
     return label.isNotEmpty ? label[0].toUpperCase() : '?';
   }
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'displayName': displayName,
+    'avatarUrl': avatarUrl,
+    'role': role,
+  };
+
   factory MemberInfo.fromJson(Map<String, dynamic> json) {
     // GetBoard returns BoardMember with nested "user" object;
     // GetBoards summary returns flat MemberInfo.
@@ -56,6 +66,8 @@ class Board {
   final List<Goal> goals;
   final List<MemberInfo> members;
   final bool isDefault;
+  final bool requireVotes;
+  final int voteThreshold;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -71,16 +83,28 @@ class Board {
     required this.goals,
     this.members = const [],
     this.isDefault = false,
+    this.requireVotes = false,
+    this.voteThreshold = 3,
     required this.createdAt,
     required this.updatedAt,
   });
 
   bool get isShared => boardType == 'shared';
 
-  int get goalCount => goals.length;
+  /// Filled cells only, the same way the server counts them.
+  int get goalCount => goals.where((g) => !g.isEmpty).length;
 
   int get completedCount =>
-      goals.where((g) => g.isCompleted).length;
+      goals.where((g) => !g.isEmpty && g.isCompleted).length;
+
+  /// Approvals every goal needs: never more than there are members, as some
+  /// may have left since the number was chosen. The server uses the same rule.
+  int get approvalsRequired => requireVotes && members.length > 1
+      ? min(voteThreshold, members.length)
+      : 0;
+
+  /// Approvals [goal] still needs before it can be completed.
+  int approvalsNeeded(Goal goal) => max(0, approvalsRequired - goal.voteCount);
 
   int get progressPercent =>
       goalCount > 0 ? ((completedCount / goalCount) * 100).round() : 0;
@@ -117,6 +141,8 @@ class Board {
     List<Goal>? goals,
     List<MemberInfo>? members,
     bool? isDefault,
+    bool? requireVotes,
+    int? voteThreshold,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -132,6 +158,8 @@ class Board {
       goals: goals ?? this.goals,
       members: members ?? this.members,
       isDefault: isDefault ?? this.isDefault,
+      requireVotes: requireVotes ?? this.requireVotes,
+      voteThreshold: voteThreshold ?? this.voteThreshold,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? DateTime.now(),
     );
@@ -153,8 +181,11 @@ class Board {
       'boardType': boardType,
       'maxMembers': maxMembers,
       'graceSquareTitle': graceSquareTitle,
-      'goals': goals.map((g) => g.toJson()).toList(),
+      'goals': goals.where((g) => !g.isEmpty).map((g) => g.toJson()).toList(),
+      'members': members.map((m) => m.toJson()).toList(),
       'isDefault': isDefault,
+      'requireVotes': requireVotes,
+      'voteThreshold': voteThreshold,
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -182,6 +213,8 @@ class Board {
               .toList() ??
           [],
       isDefault: json['isDefault'] as bool? ?? false,
+      requireVotes: json['requireVotes'] as bool? ?? false,
+      voteThreshold: json['voteThreshold'] as int? ?? 3,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );
@@ -232,7 +265,7 @@ class BoardSummary {
 
   factory BoardSummary.fromBoard(Board board) {
     final completedPositions = board.goals
-        .where((g) => g.isCompleted)
+        .where((g) => !g.isEmpty && g.isCompleted)
         .map((g) => g.position)
         .toList();
     return BoardSummary(
@@ -251,6 +284,22 @@ class BoardSummary {
       isDefault: board.isDefault,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'year': year,
+    'gridSize': gridSize,
+    'category': category,
+    'boardType': boardType,
+    'maxMembers': maxMembers,
+    'goalCount': goalCount,
+    'completedCount': completedCount,
+    'completedPositions': completedPositions,
+    'memberCount': memberCount,
+    'members': members.map((m) => m.toJson()).toList(),
+    'isDefault': isDefault,
+  };
 
   factory BoardSummary.fromJson(Map<String, dynamic> json) {
     return BoardSummary(

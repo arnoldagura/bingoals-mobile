@@ -15,6 +15,17 @@ class MiniGoal {
     this.imageUrl,
   });
 
+  static const _draftId = 'draft';
+
+  /// Shown while a new milestone is being saved; the server's copy replaces it.
+  const MiniGoal.draft({required this.title, this.percentage})
+    : id = _draftId,
+      goalId = '',
+      isComplete = false,
+      imageUrl = null;
+
+  bool get isDraft => id == _draftId;
+
   MiniGoal copyWith({
     String? id,
     String? goalId,

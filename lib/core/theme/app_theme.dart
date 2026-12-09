@@ -12,24 +12,29 @@ class AppTheme {
     final colors = ThemePresetColors.forPreset(preset);
     final isDark = colors.brightness == Brightness.dark;
 
-    final onPrimary = colors.primary.computeLuminance() > 0.5
-        ? Colors.black
-        : Colors.white;
+    final onPrimary = _readableOn(colors.primary);
 
     return ThemeData(
       useMaterial3: true,
       brightness: colors.brightness,
       scaffoldBackgroundColor: colors.background,
+      extensions: [
+        BoardColors(
+          ink: colors.ink,
+          border: colors.border,
+          muted: colors.muted,
+        ),
+      ],
       colorScheme: ColorScheme(
         brightness: colors.brightness,
         primary: colors.primary,
         onPrimary: onPrimary,
         secondary: colors.accent,
-        onSecondary: colors.accent.computeLuminance() > 0.5
-            ? Colors.black
-            : Colors.white,
+        onSecondary: _readableOn(colors.accent),
         surface: colors.card,
         onSurface: colors.foreground,
+        onSurfaceVariant: colors.muted,
+        outline: colors.border,
         error: const Color(0xFFDC2626),
         onError: Colors.white,
       ),
@@ -56,7 +61,7 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: colors.primary,
-          foregroundColor: isDark ? colors.background : colors.card,
+          foregroundColor: onPrimary,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
@@ -100,6 +105,27 @@ class AppTheme {
         ),
         labelStyle: AppTypography.bodyMedium.copyWith(color: colors.foreground),
         hintStyle: AppTypography.bodyMedium.copyWith(color: colors.muted),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: colors.card,
+        elevation: 0,
+        height: 68,
+        indicatorColor: colors.foreground.withValues(alpha: 0.1),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            size: 22,
+            color: states.contains(WidgetState.selected)
+                ? colors.foreground
+                : colors.muted,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return AppTypography.caption.copyWith(
+            color: selected ? colors.foreground : colors.muted,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.card,
@@ -172,7 +198,7 @@ class AppTheme {
     );
   }
 
-  // Legacy static getters for backward compatibility
-  static ThemeData get light => fromPreset(ThemePreset.light);
-  static ThemeData get dark => fromPreset(ThemePreset.olive);
+  /// Black or white, whichever has the stronger contrast on [color].
+  static Color _readableOn(Color color) =>
+      color.computeLuminance() > 0.179 ? Colors.black : Colors.white;
 }

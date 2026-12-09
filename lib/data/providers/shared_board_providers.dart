@@ -23,9 +23,24 @@ final goalReactionsProvider =
   return api.getReactions(goalId);
 });
 
-/// Comments for a specific goal
+/// Comments for a specific goal. Forgotten when the goal is closed: a cleared
+/// square keeps its id, so old comments would show on the next goal.
 final goalCommentsProvider =
-    FutureProvider.family<List<Comment>, String>((ref, goalId) async {
+    FutureProvider.autoDispose.family<List<Comment>, String>((ref, goalId) async {
   final api = ref.watch(boardsApiProvider);
   return api.getComments(goalId);
+});
+
+/// Approval votes for a specific goal
+final goalVotesProvider =
+    FutureProvider.autoDispose.family<List<Vote>, String>((ref, goalId) async {
+  final api = ref.watch(boardsApiProvider);
+  return api.getVotes(goalId);
+});
+
+/// Shared member perspectives for a specific goal, forgotten like the comments
+final goalPerspectivesProvider = FutureProvider.autoDispose
+    .family<List<SharedReflection>, String>((ref, goalId) async {
+  final api = ref.watch(boardsApiProvider);
+  return api.getPerspectives(goalId);
 });

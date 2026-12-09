@@ -11,6 +11,8 @@ import '../models/goal_memory.dart';
 import '../models/journal_entry.dart';
 import '../models/mini_goal.dart';
 import '../models/reflection.dart';
+import '../models/vote.dart';
+import '../models/shared_reflection.dart';
 import 'api_client.dart';
 
 
@@ -64,12 +66,16 @@ class BoardsApi {
     String id, {
     String? title,
     bool? isDefault,
+    bool? requireVotes,
+    int? voteThreshold,
   }) async {
     await _dio.put(
       ApiConstants.board(id),
       data: {
         'title': ?title,
         'isDefault': ?isDefault,
+        'requireVotes': ?requireVotes,
+        'voteThreshold': ?voteThreshold,
       },
     );
   }
@@ -97,10 +103,16 @@ class BoardsApi {
     );
   }
 
-  Future<Map<String, dynamic>> toggleGoal(
-      String boardId, int position) async {
-    final response =
-        await _dio.post(ApiConstants.toggleGoal(boardId, position));
+  /// Safe to repeat: sends the wanted state, not a flip.
+  Future<Map<String, dynamic>> setGoalCompleted(
+    String boardId,
+    int position,
+    bool completed,
+  ) async {
+    final response = await _dio.post(
+      ApiConstants.toggleGoal(boardId, position),
+      data: {'completed': completed},
+    );
     return response.data as Map<String, dynamic>;
   }
 
@@ -211,11 +223,11 @@ class BoardsApi {
     );
   }
 
-  /// Update a goal's mood color
+  /// Update a goal's mood color. An empty string clears it.
   Future<void> updateGoalMood(
     String boardId,
     int position,
-    String? mood,
+    String mood,
   ) async {
     await _dio.put(
       ApiConstants.updateGoal(boardId, position),
@@ -378,5 +390,39 @@ class BoardsApi {
     return (response.data as List)
         .map((j) => JournalEntry.fromJson(j as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Toggle an approval vote on a goal (add if not voted, remove if already voted)
+  Future<Map<String, dynamic>> toggleVote(String goalId) async {
+    final response = await _dio.post(ApiConstants.goalVotes(goalId));
+    return response.data as Map<String, dynamic>;
+  }
+
+  /// Get all approval votes for a goal
+  Future<List<Vote>> getVotes(String goalId) async {
+    final response = await _dio.get(ApiConstants.goalVotes(goalId));
+    return (response.data as List)
+        .map((v) => Vote.fromJson(v as Map<String, dynamic>))
+        .toList();
+  }
+
+  // --- Shared reflections (perspectives) ---
+
+  /// Get all member perspectives for a goal
+  Future<List<SharedReflection>> getPerspectives(String goalId) async {
+    final response = await _dio.get(ApiConstants.goalPerspectives(goalId));
+    return (response.data as List)
+        .map((r) => SharedReflection.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Create or update the current user's perspective on a goal
+  Future<SharedReflection> upsertPerspective(
+      String goalId, String text) async {
+    final response = await _dio.post(
+      ApiConstants.goalPerspectives(goalId),
+      data: {'text': text},
+    );
+    return SharedReflection.fromJson(response.data as Map<String, dynamic>);
   }
 }

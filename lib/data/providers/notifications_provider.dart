@@ -12,7 +12,7 @@ final unreadCountProvider = Provider<int>((ref) {
   return notifs.when(
     data: (page) => page.unread,
     loading: () => 0,
-    error: (_, __) => 0,
+    error: (_, _) => 0,
   );
 });
 
