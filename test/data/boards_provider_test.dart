@@ -8,6 +8,7 @@ import 'package:bingoals_mobile/data/cache/local_cache.dart';
 import 'package:bingoals_mobile/data/models/models.dart';
 import 'package:bingoals_mobile/data/providers/auth_provider.dart';
 import 'package:bingoals_mobile/data/providers/boards_provider.dart';
+import 'package:bingoals_mobile/data/providers/shared_board_providers.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,6 +158,41 @@ void main() {
     expect(b.goalCount, 1);
     expect(b.progressPercent, 100);
     expect(BoardSummary.fromBoard(b).progressPercent, b.progressPercent);
+  });
+
+  test('a reused square does not show the old comments or perspectives', () async {
+    final now = DateTime(2026);
+    api
+      ..comments = [
+        Comment(id: 'c', goalId: 'g0', userId: 'u2', text: 'Old', createdAt: now),
+      ]
+      ..perspectives = [
+        SharedReflection(
+          id: 'p',
+          goalId: 'g0',
+          userId: 'u2',
+          text: 'Old',
+          createdAt: now,
+        ),
+      ];
+    // Open the goal, then close it.
+    final comments = container.listen(goalCommentsProvider('g0').future, (_, _) {});
+    final perspectives = container.listen(
+      goalPerspectivesProvider('g0').future,
+      (_, _) {},
+    );
+    expect(await comments.read(), hasLength(1));
+    expect(await perspectives.read(), hasLength(1));
+    comments.close();
+    perspectives.close();
+    await container.pump();
+
+    // The square is cleared and reused, which keeps the goal's id.
+    api
+      ..comments = []
+      ..perspectives = [];
+    expect(await container.read(goalCommentsProvider('g0').future), isEmpty);
+    expect(await container.read(goalPerspectivesProvider('g0').future), isEmpty);
   });
 
   test('the theme is remembered and can return to following the device', () {

@@ -90,8 +90,8 @@ class _GoalSheetState extends ConsumerState<GoalSheet> {
       context,
       title: 'Delete "${goal.title}"?',
       message:
-          'Its milestones, notes and photos go too, and the square becomes '
-          'empty.',
+          'Its milestones, notes, photos and comments go too, and the square '
+          'becomes empty.',
       action: 'Delete goal',
     );
     if (!sure || !mounted) return;

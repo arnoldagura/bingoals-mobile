@@ -171,8 +171,15 @@ class FakeBoardsApi extends BoardsApi {
     return server.id;
   }
 
+  List<Comment> comments = [];
+  List<SharedReflection> perspectives = [];
+
   @override
-  Future<List<Comment>> getComments(String goalId) async => [];
+  Future<List<Comment>> getComments(String goalId) async => comments;
+
+  @override
+  Future<List<SharedReflection>> getPerspectives(String goalId) async =>
+      perspectives;
 
   @override
   Future<List<Vote>> getVotes(String goalId) async => [];
